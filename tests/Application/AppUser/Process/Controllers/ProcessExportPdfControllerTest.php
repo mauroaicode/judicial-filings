@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Src\Application\AppUser\Process\Pdf\AssembleProcessPdfViewDataService;
 use Src\Domain\AppUser\Models\AppUser;
 use Src\Domain\Organization\Models\Organization;
 use Src\Domain\Process\Enums\ProcessLawyerRole;
@@ -100,4 +101,20 @@ it('downloads a pdf of the process detail', function (): void {
         ->and($disposition)->toContain('.pdf')
         ->and($disposition)->not->toContain($this->process->id)
         ->and($response->getContent())->toStartWith('%PDF');
+});
+
+it('labels the inactivity semaphore in the process pdf instead of the enum key', function (): void {
+    $this->process->update(['last_activity_date' => now()]);
+    $this->process->organizations()->updateExistingPivot($this->organization->id, [
+        'lawyer_role' => ProcessLawyerRole::DEFENDANT->value,
+        'status' => 'active',
+        'is_active' => true,
+    ]);
+
+    $viewData = app(AssembleProcessPdfViewDataService::class)
+        ->handle($this->process->id, $this->organization->id);
+
+    expect($viewData['alertLevelLabel'])->toBe(__('enums.severity_color.red'))
+        ->and($viewData['alertLevelLabel'])->not->toContain('enums.')
+        ->and($viewData['alertLevelLabel'])->not->toBe('red');
 });

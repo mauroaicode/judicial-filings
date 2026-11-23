@@ -53,6 +53,11 @@ return [
         'plaintiff' => 'Demandante',
         'defendant' => 'Demandado',
     ],
+    'severity_color' => [
+        'red' => 'Rojo',
+        'yellow' => 'Amarillo',
+        'green' => 'Verde',
+    ],
     'process_import_batch_status' => [
         'processing' => 'En proceso',
         'completed' => 'Completado',
