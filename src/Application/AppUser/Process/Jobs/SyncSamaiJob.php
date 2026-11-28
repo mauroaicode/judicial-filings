@@ -10,7 +10,6 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Src\Application\AppUser\Process\Services\RegisterSamaiProcessService;
-use Src\Application\AppUser\Process\Services\RequestManualProcessRegistrationService;
 use Src\Application\Shared\Exceptions\ManualRegistrationRequiredException;
 use Src\Application\Shared\Exceptions\SamaiDiscoveryTimeoutException;
 use Src\Domain\AppUser\Models\AppUser;
@@ -33,7 +32,7 @@ use Throwable;
  */
 class SyncSamaiJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, NotifiesManualRegistrationDetailsRequired, Queueable, SerializesModels;
 
     public int $timeout = 180;
 
@@ -63,7 +62,6 @@ class SyncSamaiJob implements ShouldQueue
      */
     public function handle(
         RegisterSamaiProcessService $registerSamaiProcessService,
-        RequestManualProcessRegistrationService $requestManualProcessRegistrationService,
     ): void {
         try {
             $seed = $this->processNumber.':'.$this->attempts();
@@ -89,18 +87,7 @@ class SyncSamaiJob implements ShouldQueue
                 ));
             }
         } catch (ManualRegistrationRequiredException $e) {
-            $requestManualProcessRegistrationService->handle(
-                $this->processNumber,
-                $this->organizationId,
-                $this->appUser->id,
-                $e->reason,
-                $e->lawyerRole ?? $this->lawyerRole,
-            );
-            $this->updateLogStatus('failed', __('process.manual_registration_requested'));
-            $this->appUser->notify(new ProcessImportFailedNotification(
-                $this->processNumber,
-                __('process.manual_registration_requested')
-            ));
+            $this->notifyLawyerToCompleteManualRegistration($e->reason, $e->lawyerRole);
         } catch (Throwable $e) {
             $this->handleException($e);
         }
@@ -108,24 +95,20 @@ class SyncSamaiJob implements ShouldQueue
 
     public function failed(?Throwable $e = null): void
     {
+        if ($this->shouldRequestManualRegistration($e)) {
+            $this->notifyLawyerToCompleteManualRegistration(
+                $this->resolveManualReason($e),
+                $this->lawyerRole,
+            );
+
+            return;
+        }
+
         $message = $e instanceof Throwable
             ? $e->getMessage()
             : __('process.import_job_max_attempts_exceeded');
 
         $this->updateLogStatus('failed', $message);
-
-        if ($this->shouldRequestManualRegistration($e)) {
-            resolve(RequestManualProcessRegistrationService::class)->handle(
-                $this->processNumber,
-                $this->organizationId,
-                $this->appUser->id,
-                $this->resolveManualReason($e),
-                $this->lawyerRole,
-            );
-
-            $message = __('process.manual_registration_requested');
-        }
-
         $this->appUser->notify(new ProcessImportFailedNotification($this->processNumber, $message));
     }
 

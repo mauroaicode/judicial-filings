@@ -27,6 +27,8 @@ it('upserts directory rows by email and marks missing rows inactive', function (
         ->and(CourtDirectoryEntry::query()->where('desk_code', '760014189001')->count())->toBe(2)
         ->and(CourtDirectorySyncRun::query()->first()?->trigger)->toBe(CourtDirectorySyncTrigger::Command);
 
+    $this->travel(1)->second();
+
     CourtDirectoryReportFake::fake([
         directoryRow('despacho001@cendoj.ramajudicial.gov.co', 'Juzgado 001 actualizado', '760014189001'),
     ]);

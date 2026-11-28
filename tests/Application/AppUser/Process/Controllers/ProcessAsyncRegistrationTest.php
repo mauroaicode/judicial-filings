@@ -9,18 +9,23 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Src\Application\AppUser\Process\Jobs\GenerateProcessAiSummaryJob;
 use Src\Application\AppUser\Process\Jobs\SyncJudicialBranchJob;
+use Src\Application\AppUser\Process\Jobs\SyncSamaiJob;
 use Src\Application\Shared\Services\AiRagService;
 use Src\Domain\AppUser\Models\AppUser;
 use Src\Domain\JudicialSync\Enums\JudicialSyncDataSource;
 use Src\Domain\JudicialSync\Enums\JudicialSyncRunStatus;
 use Src\Domain\JudicialSync\Models\JudicialSyncRun;
+use Src\Domain\Notification\Notifications\ManualRegistrationDetailsRequiredNotification;
 use Src\Domain\Notification\Notifications\ProcessAiSummaryReadyNotification;
 use Src\Domain\Notification\Notifications\ProcessDataImportedNotification;
 use Src\Domain\Notification\Notifications\ProcessImportFailedNotification;
 use Src\Domain\Organization\Models\Organization;
+use Src\Domain\Process\Enums\ProcessDataSourceSlug;
 use Src\Domain\Process\Enums\ProcessLawyerRole;
 use Src\Domain\Process\Models\Process;
+use Src\Domain\Process\Models\ProcessDataSource;
 use Src\Domain\Process\Models\ProcessRegistrationLog;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 beforeEach(function (): void {
     $this->organization = Organization::factory()->create();
@@ -190,14 +195,149 @@ it('notifies failure when SyncJudicialBranchJob fails', function (): void {
 
     expect($caught)->not->toBeNull();
 
-    // Verify Log updated to failed
     $log = ProcessRegistrationLog::where('process_number', $processNumber)->first();
     expect($log->status)->toBe('failed');
 
-    // Verify Failure Notification sent
+    $this->assertDatabaseMissing('manual_registration_requests', [
+        'process_number' => $processNumber,
+        'organization_id' => $this->organization->id,
+    ]);
+
     Notification::assertSentTo(
         $this->appUser,
-        ProcessImportFailedNotification::class
+        ManualRegistrationDetailsRequiredNotification::class
+    );
+    Notification::assertNotSentTo($this->appUser, ProcessImportFailedNotification::class);
+});
+
+it('asks the lawyer for details instead of creating an empty manual request when the job finds a private process', function (): void {
+    Notification::fake();
+    Http::fake();
+
+    $processNumber = '05001310300520260057300';
+    Process::factory()->private()->create([
+        'process_number' => $processNumber,
+        'is_manual_sync' => true,
+        'process_data_source_id' => ProcessDataSource::uuidForSlug(ProcessDataSourceSlug::PublicacionesProcesales),
+    ]);
+
+    ProcessRegistrationLog::create([
+        'organization_id' => $this->organization->id,
+        'app_user_id' => $this->appUser->id,
+        'process_number' => $processNumber,
+        'status' => 'pending',
+    ]);
+
+    $job = new SyncJudicialBranchJob(
+        $processNumber,
+        $this->organization->id,
+        $this->appUser,
+        ProcessLawyerRole::PLAINTIFF,
+    );
+    app()->call([$job, 'handle']);
+
+    $this->assertDatabaseMissing('manual_registration_requests', [
+        'process_number' => $processNumber,
+        'organization_id' => $this->organization->id,
+    ]);
+
+    $log = ProcessRegistrationLog::where('process_number', $processNumber)->first();
+    expect($log->status)->toBe('failed')
+        ->and($log->error)->toBe(__('process.manual_registration_details_required'));
+
+    Notification::assertSentTo(
+        $this->appUser,
+        ManualRegistrationDetailsRequiredNotification::class,
+        function (ManualRegistrationDetailsRequiredNotification $notification) use ($processNumber): bool {
+            $payload = $notification->toDatabase($this->appUser);
+
+            return $payload['process_number'] === $processNumber
+                && $payload['reason'] === 'private'
+                && $payload['lawyer_role'] === 'plaintiff'
+                && $payload['requires_details'] === true;
+        }
+    );
+    Notification::assertNotSentTo($this->appUser, ProcessImportFailedNotification::class);
+});
+
+it('asks the lawyer for details after retries instead of creating an empty manual request', function (): void {
+    Notification::fake();
+
+    $processNumber = '76563408900120260065200';
+
+    ProcessRegistrationLog::create([
+        'organization_id' => $this->organization->id,
+        'app_user_id' => $this->appUser->id,
+        'process_number' => $processNumber,
+        'status' => 'pending',
+    ]);
+
+    $job = new SyncJudicialBranchJob(
+        $processNumber,
+        $this->organization->id,
+        $this->appUser,
+        ProcessLawyerRole::PLAINTIFF,
+    );
+    $job->failed(new NotFoundHttpException('El proceso no existe en el Portal Judicial'));
+
+    $this->assertDatabaseMissing('manual_registration_requests', [
+        'process_number' => $processNumber,
+        'organization_id' => $this->organization->id,
+    ]);
+
+    Notification::assertSentTo(
+        $this->appUser,
+        ManualRegistrationDetailsRequiredNotification::class,
+        function (ManualRegistrationDetailsRequiredNotification $notification) use ($processNumber): bool {
+            $payload = $notification->toDatabase($this->appUser);
+
+            return $payload['process_number'] === $processNumber
+                && $payload['reason'] === 'not_found'
+                && $payload['requires_details'] === true;
+        }
+    );
+    Notification::assertNotSentTo($this->appUser, ProcessImportFailedNotification::class);
+});
+
+it('asks the lawyer for details instead of creating an empty manual request when the SAMAI job cannot register', function (): void {
+    Notification::fake();
+    Http::fake();
+
+    $processNumber = '11001031500020260012300';
+    Process::factory()->private()->create([
+        'process_number' => $processNumber,
+    ]);
+
+    ProcessRegistrationLog::create([
+        'organization_id' => $this->organization->id,
+        'app_user_id' => $this->appUser->id,
+        'process_number' => $processNumber,
+        'status' => 'pending',
+    ]);
+
+    $job = new SyncSamaiJob(
+        $processNumber,
+        $this->organization->id,
+        $this->appUser,
+        ProcessLawyerRole::DEFENDANT,
+    );
+    app()->call([$job, 'handle']);
+
+    $this->assertDatabaseMissing('manual_registration_requests', [
+        'process_number' => $processNumber,
+        'organization_id' => $this->organization->id,
+    ]);
+
+    Notification::assertSentTo(
+        $this->appUser,
+        ManualRegistrationDetailsRequiredNotification::class,
+        function (ManualRegistrationDetailsRequiredNotification $notification) use ($processNumber): bool {
+            $payload = $notification->toDatabase($this->appUser);
+
+            return $payload['process_number'] === $processNumber
+                && $payload['reason'] === 'private'
+                && $payload['lawyer_role'] === 'defendant';
+        }
     );
 });
 

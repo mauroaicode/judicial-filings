@@ -59,22 +59,24 @@ class GroupProcessActionsService
      */
     public function handleForConsolidado(Collection $actions, ?Collection $context = null): Collection
     {
-        $all = $context instanceof Collection && $context->isNotEmpty()
-            ? $actions->merge($context)->values()
-            : $actions;
-        $taggedAll = $this->handle($all);
-        $expanded = $this->expandFijacionesToOneRowPerAuto($taggedAll);
-
-        if (! $context instanceof Collection || $context->isEmpty()) {
-            return $expanded;
-        }
-
         $primaryIds = $actions
             ->map(fn (array $row): mixed => $row['process_action_id'] ?? $row['id'] ?? null)
             ->filter(fn (mixed $id): bool => is_string($id) && $id !== '')
             ->unique()
             ->values()
             ->all();
+
+        // Legacy digest JSON has no process_action_id. Sibling context would pair
+        // against other actuaciones of the same radicado and then drop every row.
+        $useContext = $context instanceof Collection && $context->isNotEmpty() && $primaryIds !== [];
+
+        $all = $useContext ? $actions->merge($context)->values() : $actions;
+        $taggedAll = $this->handle($all);
+        $expanded = $this->expandFijacionesToOneRowPerAuto($taggedAll);
+
+        if (! $useContext) {
+            return $expanded;
+        }
 
         return $expanded
             ->filter(function (array $row) use ($primaryIds): bool {

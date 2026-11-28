@@ -10,7 +10,8 @@ use Src\Domain\Process\Enums\ProcessLawyerRole;
 
 /**
  * El radicado no puede darse de alta por consulta automática (privado / no encontrado).
- * El caller debe crear una solicitud manual y responder al cliente con HTTP 202.
+ * HTTP sincrónico: responder 202 para que el abogado complete el modal (aún no hay solicitud).
+ * Job de cola: notificar al abogado para completar datos; no crear la solicitud vacía.
  */
 class ManualRegistrationRequiredException extends Exception
 {

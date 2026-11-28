@@ -31,7 +31,12 @@ class AssembleConsolidadoDigestRowsService
             return $rows;
         }
 
-        $context = $this->sameDaySiblingRows($rows);
+        $hasPrimaryIds = $rows->contains(
+            static fn (array $row): bool => is_string($row['process_action_id'] ?? $row['id'] ?? null)
+                && ($row['process_action_id'] ?? $row['id'] ?? '') !== '',
+        );
+
+        $context = $hasPrimaryIds ? $this->sameDaySiblingRows($rows) : collect();
 
         return $this->groupProcessActionsService->handleForConsolidado(
             $rows,
@@ -66,7 +71,11 @@ class AssembleConsolidadoDigestRowsService
         foreach ($rows as $row) {
             $processNumber = (string) ($row['process_number'] ?? '');
             $day = $this->rowDayKey($row);
-            if ($processNumber === '' || $day === null) {
+            if ($processNumber === '') {
+                continue;
+            }
+
+            if ($day === null) {
                 continue;
             }
 
@@ -79,7 +88,7 @@ class AssembleConsolidadoDigestRowsService
 
         $siblings = ProcessAction::query()
             ->with(['process:id,process_number'])
-            ->whereHas('process', fn ($query) => $query->whereIn('process_number', $processNumbers))
+            ->whereHas('process', fn (\Illuminate\Contracts\Database\Query\Builder $query) => $query->whereIn('process_number', $processNumbers))
             ->when($existingIds->isNotEmpty(), fn ($query) => $query->whereNotIn('id', $existingIds->all()))
             ->get();
 

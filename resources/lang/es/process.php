@@ -67,6 +67,8 @@ return [
     'import_failed_description' => 'No se pudo importar el radicado :number: :error',
     'registration_dispatched' => 'El registro del proceso ha sido iniciado y se procesará en segundo plano.',
     'manual_registration_details_required' => 'Este radicado no está disponible en consulta automática. Completa la información del proceso para enviarlo a revisión con tu asesor.',
+    'manual_registration_details_required_title' => 'Completa los datos del radicado',
+    'manual_registration_details_required_description' => 'El radicado :number no está en consulta automática. Completa demandantes, demandados, clase de proceso y rol para enviarlo a revisión.',
     'manual_registration_requested' => 'Recibimos tu solicitud. Lo dejamos en revisión con tu asesor; te confirmaremos cuando quede registrado.',
     'manual_registration_plaintiffs_required' => 'Debes agregar al menos un demandante.',
     'manual_registration_defendants_required' => 'Debes agregar al menos un demandado.',

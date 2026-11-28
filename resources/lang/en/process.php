@@ -66,6 +66,8 @@ return [
     'import_failed_description' => 'Could not import filing :number: :error',
     'registration_dispatched' => 'Process registration has been started and will be processed in the background.',
     'manual_registration_details_required' => 'This case number is not available via automatic lookup. Complete the process details to send it for review with your advisor.',
+    'manual_registration_details_required_title' => 'Complete the filing details',
+    'manual_registration_details_required_description' => 'Filing :number is not available via automatic lookup. Complete plaintiffs, defendants, process class and role to send it for review.',
     'manual_registration_requested' => 'We received your request. It is under review with your advisor; we will confirm once it is registered.',
     'manual_registration_plaintiffs_required' => 'Add at least one plaintiff.',
     'manual_registration_defendants_required' => 'Add at least one defendant.',

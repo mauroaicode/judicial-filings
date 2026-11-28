@@ -204,6 +204,46 @@ it('merges a leftover consolidado auto with a same-day fijacion only present in 
         ->and($rows->first()['notified_action_id'])->toBe('auto-solo');
 });
 
+it('keeps consolidado json rows that have no process_action_id even if sibling context exists', function (): void {
+    $notification = groupProcessActionsPairingRow([
+        'process_action_id' => null,
+        'action' => 'Notificación',
+        'action_text' => 'Notificación',
+        'process_number' => '76001310300120140006600',
+        'registration_date' => '17 de septiembre de 2026',
+        'action_date' => '17 de septiembre de 2026',
+        'term_start_date' => '18 de septiembre de 2026',
+        'term_end_date' => '18 de septiembre de 2026',
+    ]);
+    $auto = groupProcessActionsPairingRow([
+        'process_action_id' => null,
+        'action' => 'Auto',
+        'action_text' => 'Auto',
+        'process_number' => '76001333301720240024700',
+        'registration_date' => '17 de septiembre de 2026',
+        'action_date' => '17 de septiembre de 2026',
+        'term_start_date' => '18/09/2026',
+        'term_end_date' => '18/09/2026',
+    ]);
+    $contextFijacion = groupProcessActionsPairingRow([
+        'process_action_id' => 'fij-db',
+        'action' => 'Fijación Estado',
+        'action_text' => 'Fijación Estado',
+        'process_number' => '76001333301720240024700',
+        'registration_date_iso' => '2026-09-17',
+        'action_date_iso' => '2026-09-17',
+    ]);
+
+    $rows = app(GroupProcessActionsService::class)
+        ->handleForConsolidado(collect([$notification, $auto]), collect([$contextFijacion]));
+
+    expect($rows)->toHaveCount(2)
+        ->and(collect($rows)->pluck('process_number')->all())->toEqualCanonicalizing([
+            '76001310300120140006600',
+            '76001333301720240024700',
+        ]);
+});
+
 it('pairs using spanish formatted dates from consolidado rows', function (): void {
     $fijacion = groupProcessActionsPairingRow([
         'process_action_id' => 'fij-es',
