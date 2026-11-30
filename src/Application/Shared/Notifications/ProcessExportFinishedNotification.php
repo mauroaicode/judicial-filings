@@ -66,9 +66,23 @@ class ProcessExportFinishedNotification extends Notification implements ShouldQu
     {
         $this->export->loadMissing(['organization']);
 
-        $orgName = $this->export->organization?->name ?: '—';
+        $orgName = $this->export->organization?->name ?: 'Todas las organizaciones';
         $completed = $this->export->status === ProcessExportStatus::Completed;
         $downloadable = $this->export->isDownloadable();
+        $isAdminProcessesScope = $this->export->organization_id === null
+            || ($this->export->filters['scope'] ?? null) === 'admin_processes';
+
+        $downloadUrl = null;
+        if ($downloadable) {
+            $downloadUrl = $isAdminProcessesScope
+                ? route('admin.processes.exports.download', [
+                    'processExport' => $this->export->id,
+                ])
+                : route('admin.organizations.processes.exports.download', [
+                    'organization' => $this->export->organization_id,
+                    'processExport' => $this->export->id,
+                ]);
+        }
 
         return [
             'title' => $completed
@@ -93,13 +107,10 @@ class ProcessExportFinishedNotification extends Notification implements ShouldQu
             'action_row_count' => (int) ($this->export->action_row_count ?? 0),
             'filters' => $this->export->filters,
             'downloadable' => $downloadable,
-            'download_url' => $downloadable
-                ? route('admin.organizations.processes.exports.download', [
-                    'organization' => $this->export->organization_id,
-                    'processExport' => $this->export->id,
-                ])
-                : null,
-            'url' => '/admin/organizations/'.$this->export->organization_id.'/exports',
+            'download_url' => $downloadUrl,
+            'url' => $isAdminProcessesScope
+                ? '/admin/processes/export-history'
+                : '/admin/organizations/'.$this->export->organization_id.'/exports',
         ];
     }
 }

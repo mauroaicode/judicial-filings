@@ -17,7 +17,7 @@ use Src\Domain\User\Models\User;
 
 /**
  * @property-read string $id
- * @property-read string $organization_id
+ * @property-read string|null $organization_id
  * @property-read string|null $requested_by
  * @property-read ProcessExportStatus $status
  * @property-read array<string, mixed>|null $filters

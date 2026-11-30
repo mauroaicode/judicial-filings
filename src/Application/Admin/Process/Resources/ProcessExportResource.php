@@ -12,7 +12,7 @@ class ProcessExportResource extends Resource
 {
     public function __construct(
         public string $id,
-        public string $organization_id,
+        public ?string $organization_id,
         public string $organization_name,
         public ?string $requested_by,
         public ?string $requested_by_name,
@@ -49,6 +49,18 @@ class ProcessExportResource extends Resource
             $organizationName = (string) $export->getRelation('organization')->name;
         }
 
+        $downloadUrl = null;
+        if ($downloadable) {
+            $downloadUrl = $export->organization_id !== null && ($export->filters['scope'] ?? null) !== 'admin_processes'
+                ? route('admin.organizations.processes.exports.download', [
+                    'organization' => $export->organization_id,
+                    'processExport' => $export->id,
+                ])
+                : route('admin.processes.exports.download', [
+                    'processExport' => $export->id,
+                ]);
+        }
+
         return new self(
             id: $export->id,
             organization_id: $export->organization_id,
@@ -72,12 +84,7 @@ class ProcessExportResource extends Resource
                 ? DateFormatHelper::formatDateWithTime($export->expires_at)
                 : null,
             downloadable: $downloadable,
-            download_url: $downloadable
-                ? route('admin.organizations.processes.exports.download', [
-                    'organization' => $export->organization_id,
-                    'processExport' => $export->id,
-                ])
-                : null,
+            download_url: $downloadUrl,
             can_rerun: is_array($export->filters),
             created_at: DateFormatHelper::formatDateWithTime($export->created_at),
         );

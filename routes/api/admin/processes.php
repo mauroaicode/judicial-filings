@@ -6,6 +6,7 @@ use Src\Application\Admin\Process\Controllers\AdminProcessActionController;
 use Src\Application\Admin\Process\Controllers\AdminProcessActionDocumentController;
 use Src\Application\Admin\Process\Controllers\AdminProcessConfigController;
 use Src\Application\Admin\Process\Controllers\AdminProcessDetailController;
+use Src\Application\Admin\Process\Controllers\AdminProcessExportController;
 use Src\Application\Admin\Process\Controllers\AdminProcessExportHistoryController;
 use Src\Application\Admin\Process\Controllers\AdminProcessImportHistoryController;
 use Src\Application\Admin\Process\Controllers\AdminProcessInstancesController;
@@ -56,6 +57,17 @@ Route::middleware(['auth:sanctum', 'admin.role'])->group(function () {
     Route::get('processes/{id}/alert-keyword-stats', [AdminProcessActionController::class, 'alertKeywordStats'])->whereUuid('id');
     Route::get('processes/import-history', [AdminProcessImportHistoryController::class, 'index']);
     Route::get('processes/export-history', [AdminProcessExportHistoryController::class, 'index']);
+    Route::post('processes/export', [AdminProcessExportController::class, 'store'])
+        ->name('processes.export');
+    Route::get('processes/exports/{processExport}', [AdminProcessExportController::class, 'show'])
+        ->whereUuid('processExport')
+        ->name('processes.exports.show');
+    Route::post('processes/exports/{processExport}/rerun', [AdminProcessExportController::class, 'rerun'])
+        ->whereUuid('processExport')
+        ->name('processes.exports.rerun');
+    Route::get('processes/exports/{processExport}/download', [AdminProcessExportController::class, 'download'])
+        ->whereUuid('processExport')
+        ->name('processes.exports.download');
     Route::get('processes/manual-registration-requests', [AdminManualRegistrationRequestController::class, 'index']);
     Route::post('processes/manual-registration-requests/{id}/register', [AdminManualRegistrationRequestController::class, 'register'])
         ->whereUuid('id');
