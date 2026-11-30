@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use Src\Application\AppUser\Organization\Controllers\GetOrganizationProcessQuotaController;
+use Src\Application\AppUser\Process\Controllers\AppUserProcessExportController;
 use Src\Application\AppUser\Process\Controllers\ManualRegistrationRequestController;
 use Src\Application\AppUser\Process\Controllers\ProcessConfigController;
 use Src\Application\AppUser\Process\Controllers\ProcessController;
@@ -18,6 +19,20 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('processes', [TrashOrganizationProcessesController::class, 'destroyMany']);
 
     // Specific named routes must come before wildcard {id} routes
+    Route::post('processes/export', [AppUserProcessExportController::class, 'store'])
+        ->name('processes.export');
+    Route::get('processes/exports', [AppUserProcessExportController::class, 'index'])
+        ->name('processes.exports.index');
+    Route::get('processes/exports/{processExport}', [AppUserProcessExportController::class, 'show'])
+        ->whereUuid('processExport')
+        ->name('processes.exports.show');
+    Route::post('processes/exports/{processExport}/rerun', [AppUserProcessExportController::class, 'rerun'])
+        ->whereUuid('processExport')
+        ->name('processes.exports.rerun');
+    Route::get('processes/exports/{processExport}/download', [AppUserProcessExportController::class, 'download'])
+        ->whereUuid('processExport')
+        ->name('processes.exports.download');
+
     Route::get('processes/import-history', [ProcessImportHistoryController::class, 'index']);
     Route::get('processes/manual-registration-requests', [ManualRegistrationRequestController::class, 'index']);
     Route::post('processes/manual-registration-requests', [ManualRegistrationRequestController::class, 'store']);

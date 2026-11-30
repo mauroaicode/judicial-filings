@@ -13,6 +13,9 @@ return [
     */
     'queue' => env('PROCESS_EXPORT_QUEUE', 'exports'),
 
+    /** Dedicated queue for AppUser exports so they never compete with admin exports or syncs. */
+    'app_user_queue' => env('APP_USER_PROCESS_EXPORT_QUEUE', 'exports-app-user'),
+
     'tries' => (int) env('PROCESS_EXPORT_TRIES', 5),
 
     'timeout' => (int) env('PROCESS_EXPORT_TIMEOUT', 300),

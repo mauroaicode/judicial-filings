@@ -169,6 +169,22 @@ return [
             'nice' => 0,
         ],
 
+        // Dedicated worker for AppUser process Excel exports.
+        'supervisor-exports-app-user' => [
+            'connection' => 'redis',
+            'queue' => ['exports-app-user'],
+            'balance' => 'simple',
+            'autoScalingStrategy' => 'time',
+            'minProcesses' => 1,
+            'maxProcesses' => 1,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 512,
+            'tries' => 5,
+            'timeout' => 900,
+            'nice' => 0,
+        ],
+
         'supervisor-presence' => [
             'connection' => 'redis',
             'queue' => ['presence'],
@@ -238,6 +254,10 @@ return [
                 'minProcesses' => 1,
                 'maxProcesses' => 1,
             ],
+            'supervisor-exports-app-user' => [
+                'minProcesses' => 1,
+                'maxProcesses' => 1,
+            ],
             'supervisor-presence' => [
                 'minProcesses' => 1,
                 'maxProcesses' => 1,
@@ -270,6 +290,10 @@ return [
                 'maxProcesses' => 1,
             ],
             'supervisor-exports' => [
+                'minProcesses' => 1,
+                'maxProcesses' => 1,
+            ],
+            'supervisor-exports-app-user' => [
                 'minProcesses' => 1,
                 'maxProcesses' => 1,
             ],
