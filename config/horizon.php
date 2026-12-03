@@ -83,7 +83,7 @@ return [
             'queue' => ['judicial-sync'],
             'balance' => 'auto',
             'autoScalingStrategy' => 'time',
-            'minProcesses' => 2,
+            'minProcesses' => 1,
             'maxProcesses' => 8,
             'maxTime' => 0,
             'maxJobs' => 500,
@@ -138,80 +138,35 @@ return [
             'nice' => 0,
         ],
 
+        // Low-traffic queues consolidated into one auto-scaled supervisor to save idle RAM.
         'supervisor-misc' => [
             'connection' => 'redis',
-            'queue' => ['emails_account', 'emails_import_report', 'discord-notifications'],
-            'balance' => 'simple',
+            'queue' => ['emails_account', 'emails_import_report', 'discord-notifications', 'presence', 'court-directory'],
+            'balance' => 'auto',
             'autoScalingStrategy' => 'time',
             'minProcesses' => 1,
             'maxProcesses' => 3,
             'maxTime' => 0,
             'maxJobs' => 0,
-            'memory' => 128,
+            'memory' => 256,
             'tries' => 3,
-            'timeout' => 60,
+            'timeout' => 180,
             'nice' => 0,
         ],
 
-        // Low concurrency on purpose: keep exports off judicial-sync workers.
+        // Low concurrency on purpose: keep admin + app-user exports off judicial-sync workers.
         'supervisor-exports' => [
             'connection' => 'redis',
-            'queue' => ['exports'],
-            'balance' => 'simple',
+            'queue' => ['exports', 'exports-app-user'],
+            'balance' => 'auto',
             'autoScalingStrategy' => 'time',
             'minProcesses' => 1,
-            'maxProcesses' => 1,
+            'maxProcesses' => 2,
             'maxTime' => 0,
             'maxJobs' => 0,
             'memory' => 512,
             'tries' => 5,
             'timeout' => 900,
-            'nice' => 0,
-        ],
-
-        // Dedicated worker for AppUser process Excel exports.
-        'supervisor-exports-app-user' => [
-            'connection' => 'redis',
-            'queue' => ['exports-app-user'],
-            'balance' => 'simple',
-            'autoScalingStrategy' => 'time',
-            'minProcesses' => 1,
-            'maxProcesses' => 1,
-            'maxTime' => 0,
-            'maxJobs' => 0,
-            'memory' => 512,
-            'tries' => 5,
-            'timeout' => 900,
-            'nice' => 0,
-        ],
-
-        'supervisor-presence' => [
-            'connection' => 'redis',
-            'queue' => ['presence'],
-            'balance' => 'simple',
-            'autoScalingStrategy' => 'time',
-            'minProcesses' => 1,
-            'maxProcesses' => 1,
-            'maxTime' => 0,
-            'maxJobs' => 0,
-            'memory' => 128,
-            'tries' => 3,
-            'timeout' => 30,
-            'nice' => 0,
-        ],
-
-        'supervisor-court-directory' => [
-            'connection' => 'redis',
-            'queue' => ['court-directory'],
-            'balance' => 'simple',
-            'autoScalingStrategy' => 'time',
-            'minProcesses' => 1,
-            'maxProcesses' => 1,
-            'maxTime' => 0,
-            'maxJobs' => 0,
-            'memory' => 256,
-            'tries' => 1,
-            'timeout' => 180,
             'nice' => 0,
         ],
     ],
@@ -219,21 +174,21 @@ return [
     'environments' => [
         'production' => [
             'supervisor-judicial-sync' => [
-                // Sync diario: arrancar más caliente para no esperar a que auto-scale suba de 4→8.
+                // Baja a 1 worker en reposo y escala rápido (+2 cada 5s) hasta el máximo durante el sync diario.
                 // Ajustable por .env (HORIZON_JUDICIAL_SYNC_MIN/MAX_PROCESSES) sin tocar código.
-                'minProcesses' => (int) env('HORIZON_JUDICIAL_SYNC_MIN_PROCESSES', 6),
+                'minProcesses' => (int) env('HORIZON_JUDICIAL_SYNC_MIN_PROCESSES', 1),
                 'maxProcesses' => (int) env('HORIZON_JUDICIAL_SYNC_MAX_PROCESSES', 8),
                 'balanceMaxShift' => 2,
                 'balanceCooldown' => 5,
             ],
             'supervisor-samai-sync' => [
-                'minProcesses' => 2,
+                'minProcesses' => 1,
                 'maxProcesses' => 4,
                 'balanceMaxShift' => 1,
                 'balanceCooldown' => 5,
             ],
             'supervisor-process-import' => [
-                'minProcesses' => 2,
+                'minProcesses' => 1,
                 'maxProcesses' => 5,
                 'balanceMaxShift' => 1,
                 'balanceCooldown' => 5,
@@ -246,25 +201,15 @@ return [
             ],
             'supervisor-misc' => [
                 'minProcesses' => 1,
-                'maxProcesses' => 2,
+                'maxProcesses' => 3,
                 'balanceMaxShift' => 1,
                 'balanceCooldown' => 3,
             ],
             'supervisor-exports' => [
                 'minProcesses' => 1,
-                'maxProcesses' => 1,
-            ],
-            'supervisor-exports-app-user' => [
-                'minProcesses' => 1,
-                'maxProcesses' => 1,
-            ],
-            'supervisor-presence' => [
-                'minProcesses' => 1,
-                'maxProcesses' => 1,
-            ],
-            'supervisor-court-directory' => [
-                'minProcesses' => 1,
-                'maxProcesses' => 1,
+                'maxProcesses' => 2,
+                'balanceMaxShift' => 1,
+                'balanceCooldown' => 3,
             ],
         ],
 
@@ -287,21 +232,9 @@ return [
             ],
             'supervisor-misc' => [
                 'minProcesses' => 1,
-                'maxProcesses' => 1,
+                'maxProcesses' => 2,
             ],
             'supervisor-exports' => [
-                'minProcesses' => 1,
-                'maxProcesses' => 1,
-            ],
-            'supervisor-exports-app-user' => [
-                'minProcesses' => 1,
-                'maxProcesses' => 1,
-            ],
-            'supervisor-presence' => [
-                'minProcesses' => 1,
-                'maxProcesses' => 1,
-            ],
-            'supervisor-court-directory' => [
                 'minProcesses' => 1,
                 'maxProcesses' => 1,
             ],
