@@ -83,6 +83,38 @@ it('detects phantom for org tracking even when subjects were propagated', functi
     expect(ProcessPhantomInstanceHelper::isLikelyPhantomForOrganizationTracking($rich, $siblings))->toBeFalse();
 });
 
+it('never treats an instance with recorded actuaciones as phantom even when litigants is null', function (): void {
+    $radicado = '63001400300520240001200';
+
+    $siblingWithLitigants = Process::factory()->create([
+        'process_number' => $radicado,
+        'court' => 'JUZGADO 005 CIVIL MUNICIPAL DE ARMENIA',
+        'department' => 'QUINDÍO',
+        'process_date' => '2024-01-12',
+        'litigants' => 'Demandante: ELIZABET BURGOS DUQUE | Demandado: SIN - NOTIFICAR',
+    ]);
+
+    $realInstanceWithoutLitigants = Process::factory()->create([
+        'process_number' => $radicado,
+        'court' => 'JUZGADO 005 CIVIL MUNICIPAL DE ARMENIA',
+        'department' => 'QUINDÍO',
+        'process_date' => '2024-01-12',
+        'litigants' => null,
+    ]);
+
+    \Src\Domain\Process\Models\ProcessAction::factory()->create([
+        'process_id' => $realInstanceWithoutLitigants->id,
+        'action' => 'Auto suspende proceso',
+        'action_date' => '2026-07-06',
+    ]);
+
+    $siblings = Process::query()->where('process_number', $radicado)->get();
+
+    expect(ProcessPhantomInstanceHelper::isLikelyPhantomDuplicate($realInstanceWithoutLitigants, $siblings))->toBeFalse()
+        ->and(ProcessPhantomInstanceHelper::isLikelyPhantomForOrganizationTracking($realInstanceWithoutLitigants, $siblings))->toBeFalse()
+        ->and(ProcessPhantomInstanceHelper::isLikelyPhantomForOrganizationTracking($siblingWithLitigants, $siblings))->toBeFalse();
+});
+
 it('prefers the instance with historical actuaciones for Excel import', function (): void {
     $processNumber = '08001400301020998888300';
     Process::query()->where('process_number', $processNumber)->delete();

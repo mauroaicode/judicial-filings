@@ -21,9 +21,7 @@ readonly class AdminDashboardStatsController
      */
     public function index(Request $request): AdminDashboardStatsResource
     {
-        $filters = ProcessFilterData::validateAndCreate(array_merge($request->query(), [
-            'status_on_process_table' => true,
-        ]));
+        $filters = ProcessFilterData::validateAndCreate($request->query());
 
         return $this->adminDashboardStatsService->handle($filters);
     }

@@ -71,12 +71,6 @@ final class RepairPhantomProcessInstancesService
             return new RepairPhantomProcessInstancesResult(0, 0, 0);
         }
 
-        $phantomProcesses = $processes
-            ->filter(fn (Process $process): bool => ProcessPhantomInstanceHelper::isLikelyPhantomForOrganizationTracking($process, $processes))
-            ->values();
-
-        $phantomCount = $phantomProcesses->count();
-
         $actions = ProcessAction::query()
             ->whereIn('process_id', $processes->pluck('id'))->oldest()
             ->get();
@@ -88,14 +82,36 @@ final class RepairPhantomProcessInstancesService
         $actionsRemoved = 0;
         $notificationsRemoved = 0;
         $organizationLinksDeactivated = 0;
+        $phantomCount = 0;
         $morphClass = (new ProcessAction)->getMorphClass();
         $logChannel = config('judicial-sync.log_channel', 'judicial_sync_notifications');
 
         if ($dryRun) {
+            $duplicateActionIds = [];
             foreach ($duplicateGroups as $group) {
                 $canonical = ProcessActionIdentityHelper::pickCanonical($group, $processes);
-                $actionsRemoved += $group->filter(fn (ProcessAction $action): bool => $action->id !== $canonical->id)->count();
+                $duplicates = $group->filter(fn (ProcessAction $action): bool => $action->id !== $canonical->id);
+                $actionsRemoved += $duplicates->count();
+                foreach ($duplicates as $duplicate) {
+                    $duplicateActionIds[(string) $duplicate->id] = true;
+                }
             }
+
+            $remainingActionsByProcess = $actions
+                ->reject(fn (ProcessAction $action): bool => isset($duplicateActionIds[(string) $action->id]))
+                ->groupBy('process_id');
+
+            $phantomProcesses = $processes
+                ->filter(function (Process $process) use ($processes, $remainingActionsByProcess): bool {
+                    if ($remainingActionsByProcess->get($process->id, collect())->isNotEmpty()) {
+                        return false;
+                    }
+
+                    return ProcessPhantomInstanceHelper::isLikelyPhantomForOrganizationTracking($process, $processes, ignoreActions: true);
+                })
+                ->values();
+
+            $phantomCount = $phantomProcesses->count();
 
             $organizationLinksDeactivated = $phantomProcesses->isEmpty()
                 ? 0
@@ -118,12 +134,12 @@ final class RepairPhantomProcessInstancesService
         DB::transaction(function () use (
             $duplicateGroups,
             $processes,
-            $phantomProcesses,
             $processNumber,
             $morphClass,
             $logChannel,
             &$actionsRemoved,
             &$notificationsRemoved,
+            &$phantomCount,
             &$organizationLinksDeactivated,
         ): void {
             foreach ($duplicateGroups as $fingerprint => $group) {
@@ -162,6 +178,12 @@ final class RepairPhantomProcessInstancesService
                     'last_activity_date' => $dbMaxDate,
                 ]);
             }
+
+            $phantomProcesses = $processes
+                ->filter(fn (Process $process): bool => ProcessPhantomInstanceHelper::isLikelyPhantomForOrganizationTracking($process, $processes))
+                ->values();
+
+            $phantomCount = $phantomProcesses->count();
 
             foreach ($phantomProcesses as $phantomProcess) {
                 $updated = OrganizationProcess::query()

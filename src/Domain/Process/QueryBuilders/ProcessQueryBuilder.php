@@ -352,7 +352,7 @@ class ProcessQueryBuilder extends Builder
         $this->applyCreatedAtFilter($data->created_at, $data->created_at_from, $data->created_at_to);
         $this->applyProcessDateFilter($data->process_date, $data->process_date_from, $data->process_date_to);
         $this->applyLastApiUpdateFilter($data->last_api_update_from, $data->last_api_update_to);
-        $this->applyStatusFilter($data->status, $data->status_on_process_table);
+        $this->applyStatusFilter($data->status, $data->status_on_process_table, $data->organization_id);
         $this->applyHasMultipleInstancesFilter($data->has_multiple_instances);
         $this->applyPrivacyFilter($data->privacy);
         $this->applyAltaManualFilter($data->alta_manual);
@@ -577,9 +577,9 @@ class ProcessQueryBuilder extends Builder
     }
 
     /**
-     * Apply status filter: subscription (pivote) or judicial state on `processes.status` when requested (admin).
+     * Apply status filter: subscription (pivote) or judicial state on `processes.status` when requested.
      */
-    private function applyStatusFilter(?string $status, bool $statusOnProcessTable = false): void
+    private function applyStatusFilter(?string $status, bool $statusOnProcessTable = false, ?string $organizationId = null): void
     {
         if (! $status) {
             return;
@@ -600,8 +600,26 @@ class ProcessQueryBuilder extends Builder
             return;
         }
 
-        $this->whereHas('organizations', function (\Illuminate\Contracts\Database\Query\Builder $query) use ($statusEnum): void {
-            $query->where('organization_processes.status', $statusEnum->value);
+        $scopedOrgId = $organizationId !== null && trim($organizationId) !== ''
+            ? trim($organizationId)
+            : null;
+
+        $this->whereHas('organizations', function (\Illuminate\Contracts\Database\Query\Builder $query) use ($statusEnum, $scopedOrgId): void {
+            if ($scopedOrgId !== null) {
+                $query->where('organizations.id', $scopedOrgId);
+            }
+
+            if ($statusEnum === OrganizationProcessStatus::INACTIVE) {
+                $query->where(function (\Illuminate\Contracts\Database\Query\Builder $statusQuery): void {
+                    $statusQuery->where('organization_processes.status', OrganizationProcessStatus::INACTIVE->value)
+                        ->orWhere('organization_processes.is_active', false);
+                });
+            } elseif ($statusEnum === OrganizationProcessStatus::ACTIVE) {
+                $query->where('organization_processes.status', OrganizationProcessStatus::ACTIVE->value)
+                    ->where('organization_processes.is_active', true);
+            } else {
+                $query->where('organization_processes.status', $statusEnum->value);
+            }
         });
     }
 

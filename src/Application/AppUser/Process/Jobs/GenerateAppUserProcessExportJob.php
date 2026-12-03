@@ -40,13 +40,10 @@ class GenerateAppUserProcessExportJob implements ShouldQueue
     public function __construct(
         public readonly string $processExportId,
         public readonly int $syncDeferCount = 0,
-        bool $includesActions = false,
     ) {
         $this->onQueue((string) config('process-export.app_user_queue', 'exports-app-user'));
         $this->tries = (int) config('process-export.tries', 5);
-        $this->timeout = $includesActions
-            ? (int) config('process-export.timeout_with_actions', 900)
-            : (int) config('process-export.timeout', 300);
+        $this->timeout = (int) config('process-export.timeout', 300);
     }
 
     public function handle(
@@ -75,9 +72,7 @@ class GenerateAppUserProcessExportJob implements ShouldQueue
                     'delay_seconds' => $delay,
                 ]);
 
-                $includesActions = (bool) (($export->filters ?? [])['include_actions'] ?? false);
-
-                self::dispatch($export->id, $this->syncDeferCount + 1, $includesActions)
+                self::dispatch($export->id, $this->syncDeferCount + 1)
                     ->delay(now()->addSeconds($delay));
 
                 return;

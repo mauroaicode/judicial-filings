@@ -31,7 +31,7 @@ readonly class AppUserProcessExportService
             'disk' => (string) config('process-export.disk', 'local'),
         ]);
 
-        GenerateAppUserProcessExportJob::dispatch($export->id, 0, $filters->include_actions);
+        GenerateAppUserProcessExportJob::dispatch($export->id);
 
         return $export;
     }

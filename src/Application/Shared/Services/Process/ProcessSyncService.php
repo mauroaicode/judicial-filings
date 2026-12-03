@@ -1228,6 +1228,11 @@ class ProcessSyncService
                     $updateData['last_activity_date'] = $lastActivity;
                 }
 
+                $apiLitigants = trim((string) ($apiProceso['sujetosProcesales'] ?? ''));
+                if ($apiLitigants !== '' && ! ProcessPhantomInstanceHelper::hasMeaningfulLitigants($process->litigants)) {
+                    $updateData['litigants'] = $apiLitigants;
+                }
+
                 // Update court/speaker/department in case the process moved to a different court
                 $apiCourt = trim((string) ($apiProceso['despacho'] ?? ''));
                 $apiSpeaker = trim((string) ($apiProceso['ponente'] ?? ''));

@@ -76,8 +76,8 @@ readonly class AdminProcessFinderService
             }
 
             $index = $startIndex + $position;
-            $row = AdminProcessIndexResource::fromModel($representative, $index)->toArray();
-            $instancesData = $instances->map(fn (Process $p, int $i): array => AdminProcessIndexResource::fromModel($p, $i + 1)->toArray())->values()->all();
+            $row = AdminProcessIndexResource::fromModel($representative, $index, $filters->organization_id)->toArray();
+            $instancesData = $instances->map(fn (Process $p, int $i): array => AdminProcessIndexResource::fromModel($p, $i + 1, $filters->organization_id)->toArray())->values()->all();
             $row['instances'] = $instancesData;
             $items->push($row);
         }

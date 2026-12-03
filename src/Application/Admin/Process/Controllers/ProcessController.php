@@ -23,9 +23,7 @@ readonly class ProcessController
      */
     public function index(Request $request): LengthAwarePaginator
     {
-        $filters = ProcessFilterData::validateAndCreate(array_merge($request->query(), [
-            'status_on_process_table' => true,
-        ]));
+        $filters = ProcessFilterData::validateAndCreate($request->query());
         $perPage = (int) $request->query('per_page', 20);
         $page = (int) $request->query('page', 1);
 

@@ -365,6 +365,11 @@ readonly class RegisterProcessService
                         $updateData['last_activity_date'] = $fechaUltimaActuacion;
                     }
 
+                    $listLitigants = trim((string) ($processData['sujetosProcesales'] ?? ''));
+                    if ($listLitigants !== '' && ! ProcessPhantomInstanceHelper::hasMeaningfulLitigants($globalProcess->litigants)) {
+                        $updateData['litigants'] = $listLitigants;
+                    }
+
                     $globalProcess->update($updateData);
 
                     $this->attachProcessToOrganization($globalProcess, $organizationId, $lawyerRole, $appUserId);
@@ -375,8 +380,11 @@ readonly class RegisterProcessService
 
                 $detailData = $this->validateAndGetProcessDetails($processId);
                 $fechaUltimaActuacion = $processData['fechaUltimaActuacion'] ?? null;
+                $listLitigants = isset($processData['sujetosProcesales']) && trim((string) $processData['sujetosProcesales']) !== ''
+                    ? (string) $processData['sujetosProcesales']
+                    : null;
 
-                $process = $this->createProcess($processNumber, $processId, $detailData, $hasMultipleInstances, $fechaUltimaActuacion);
+                $process = $this->createProcess($processNumber, $processId, $detailData, $hasMultipleInstances, $fechaUltimaActuacion, $listLitigants);
                 $this->attachProcessToOrganization($process, $organizationId, $lawyerRole, $appUserId);
 
                 $registeredProcesses->push($process);
@@ -477,7 +485,7 @@ readonly class RegisterProcessService
      *
      * @param  string|null  $fechaUltimaActuacion  From the list-by-number API (procesos[].fechaUltimaActuacion), not from detail.
      */
-    private function createProcess(string $processNumber, int $processId, array $detailData, bool $hasMultipleInstances = false, ?string $fechaUltimaActuacion = null): Process
+    private function createProcess(string $processNumber, int $processId, array $detailData, bool $hasMultipleInstances = false, ?string $fechaUltimaActuacion = null, ?string $listLitigants = null): Process
     {
         $processData = [
             'process_id' => $processId,
@@ -488,7 +496,7 @@ readonly class RegisterProcessService
             'process_type' => $detailData['tipoProceso'] ?? '',
             'process_class' => $detailData['claseProceso'] ?? '',
             'subclass_process' => $detailData['subclaseProceso'] ?? null,
-            'litigants' => $detailData['sujetosProcesales'] ?? null,
+            'litigants' => $detailData['sujetosProcesales'] ?? $listLitigants,
             'process_date' => $this->parseDate($detailData['fechaProceso'] ?? null) ?? now()->toDateString(),
             'last_activity_date' => $this->parseDate($fechaUltimaActuacion),
             'location' => $detailData['ubicacion'] ?? null,

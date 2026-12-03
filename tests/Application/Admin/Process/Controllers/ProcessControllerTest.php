@@ -464,34 +464,69 @@ it('filters processes by court', function (): void {
     expect($response->json('data.0.court'))->toContain('017');
 });
 
-it('filters processes by judicial status on processes table not pivot', function (): void {
+it('filters processes by organization tracking status active and inactive', function (): void {
     $organization = Organization::factory()->create();
 
     $processActive = Process::factory()->create(['status' => 'activo']);
-    $processInactive = Process::factory()->create(['status' => 'inactivo']);
+    $processInactive = Process::factory()->create(['status' => 'activo']);
 
     $processActive->organizations()->attach($organization->id, [
         'interest_date' => now()->toDateString(),
         'is_active' => true,
+        'status' => 'active',
     ]);
     $processInactive->organizations()->attach($organization->id, [
         'interest_date' => now()->toDateString(),
-        'is_active' => true,
+        'is_active' => false,
+        'status' => 'inactive',
     ]);
 
     $responseActive = $this->actingAs($this->user)
         ->getJson('/api/admin/processes?status=active');
 
     $responseActive->assertStatus(200);
-    expect($responseActive->json('data'))->toHaveCount(1);
-    expect($responseActive->json('data.0.id'))->toBe($processActive->id);
+    expect($responseActive->json('data'))->toHaveCount(1)
+        ->and($responseActive->json('data.0.id'))->toBe($processActive->id)
+        ->and($responseActive->json('data.0.status_label'))->toBe(__('enums.organization_process_status.active'));
 
     $responseInactive = $this->actingAs($this->user)
         ->getJson('/api/admin/processes?status=inactive');
 
     $responseInactive->assertStatus(200);
-    expect($responseInactive->json('data'))->toHaveCount(1);
-    expect($responseInactive->json('data.0.id'))->toBe($processInactive->id);
+    expect($responseInactive->json('data'))->toHaveCount(1)
+        ->and($responseInactive->json('data.0.id'))->toBe($processInactive->id)
+        ->and($responseInactive->json('data.0.status_label'))->toBe(__('enums.organization_process_status.inactive'));
+});
+
+it('scopes status filter to the selected organization when organization_id is provided', function (): void {
+    $orgActive = Organization::factory()->create(['name' => 'Org Active']);
+    $orgInactive = Organization::factory()->create(['name' => 'Org Inactive']);
+
+    $sharedProcess = Process::factory()->create(['status' => 'activo']);
+    $sharedProcess->organizations()->attach($orgActive->id, [
+        'interest_date' => now()->toDateString(),
+        'is_active' => true,
+        'status' => 'active',
+    ]);
+    $sharedProcess->organizations()->attach($orgInactive->id, [
+        'interest_date' => now()->toDateString(),
+        'is_active' => false,
+        'status' => 'inactive',
+    ]);
+
+    $responseForActiveOrg = $this->actingAs($this->user)
+        ->getJson("/api/admin/processes?organization_id={$orgActive->id}&status=inactive");
+
+    $responseForActiveOrg->assertStatus(200);
+    expect($responseForActiveOrg->json('data'))->toBeEmpty();
+
+    $responseForInactiveOrg = $this->actingAs($this->user)
+        ->getJson("/api/admin/processes?organization_id={$orgInactive->id}&status=inactive");
+
+    $responseForInactiveOrg->assertStatus(200);
+    expect($responseForInactiveOrg->json('data'))->toHaveCount(1)
+        ->and($responseForInactiveOrg->json('data.0.id'))->toBe($sharedProcess->id)
+        ->and($responseForInactiveOrg->json('data.0.status_label'))->toBe(__('enums.organization_process_status.inactive'));
 });
 
 it('filters processes by organization name', function (): void {

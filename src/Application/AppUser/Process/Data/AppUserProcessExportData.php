@@ -78,7 +78,12 @@ class AppUserProcessExportData extends Data
         public ?string $actions_from = null,
         #[Date]
         public ?string $actions_to = null,
-    ) {}
+    ) {
+        // AppUser exports are process-list only; actuaciones stay on the per-process PDF.
+        $this->include_actions = false;
+        $this->actions_from = null;
+        $this->actions_to = null;
+    }
 
     public function toProcessFilterData(): ProcessFilterData
     {
@@ -184,9 +189,6 @@ class AppUserProcessExportData extends Data
             include_plaintiffs: (bool) ($filters['include_plaintiffs'] ?? true),
             include_defendants: (bool) ($filters['include_defendants'] ?? true),
             include_other_subjects: (bool) ($filters['include_other_subjects'] ?? true),
-            include_actions: (bool) ($filters['include_actions'] ?? false),
-            actions_from: $str('actions_from'),
-            actions_to: $str('actions_to'),
         );
     }
 }

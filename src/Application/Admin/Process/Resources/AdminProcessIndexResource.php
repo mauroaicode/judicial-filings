@@ -10,6 +10,7 @@ use Src\Application\Shared\Helpers\DateFormatHelper;
 use Src\Application\Shared\Helpers\ProcessSubjectSummaryHelper;
 use Src\Application\Shared\Helpers\SamaiCourtNameHelper;
 use Src\Application\Shared\Helpers\StrParseHelper;
+use Src\Domain\OrganizationProcess\Enums\OrganizationProcessStatus;
 use Src\Domain\Process\Models\Process;
 
 class AdminProcessIndexResource extends Resource
@@ -52,9 +53,9 @@ class AdminProcessIndexResource extends Resource
         public array $others = [],
     ) {}
 
-    public static function fromModel(Process $process, int $index = 0): self
+    public static function fromModel(Process $process, int $index = 0, ?string $organizationId = null): self
     {
-        [$createdAt, $statusLabel] = self::getEarliestRegistrationDateAndJudicialStatusLabel($process);
+        [$createdAt, $statusLabel] = self::getEarliestRegistrationDateAndStatusLabel($process, $organizationId);
         [$organization, $organizationsCount, $organizationsList] = self::getOrganizationInfo($process);
         $subjectSummary = self::getSubjectSummary($process);
 
@@ -94,11 +95,12 @@ class AdminProcessIndexResource extends Resource
     }
 
     /**
-     * Earliest org registration date from pivot; status label from `processes.status`.
+     * Earliest org registration date from pivot; status label from `organization_processes` tracking status
+     * (falling back to judicial `processes.status` when no organization links are loaded).
      *
      * @return array{0: Carbon, 1: string}
      */
-    private static function getEarliestRegistrationDateAndJudicialStatusLabel(Process $process): array
+    private static function getEarliestRegistrationDateAndStatusLabel(Process $process, ?string $organizationId = null): array
     {
         $createdAt = $process->created_at;
 
@@ -122,7 +124,33 @@ class AdminProcessIndexResource extends Resource
             $createdAt = $pivotCreatedAt ?? $process->created_at;
         }
 
-        return [$createdAt, self::judicialStatusLabel($process)];
+        $scopedOrgs = $organizations;
+        if ($organizationId !== null && trim($organizationId) !== '') {
+            $matched = $organizations->where('id', trim($organizationId));
+            if ($matched->isNotEmpty()) {
+                $scopedOrgs = $matched;
+            }
+        }
+
+        $statuses = $scopedOrgs->map(static function ($org): OrganizationProcessStatus {
+            $pivot = $org->pivot ?? null;
+            if ($pivot !== null && isset($pivot->is_active) && ! (bool) $pivot->is_active) {
+                return OrganizationProcessStatus::INACTIVE;
+            }
+
+            return OrganizationProcessStatus::fromPivot($pivot);
+        });
+
+        if ($statuses->contains(OrganizationProcessStatus::ACTIVE)) {
+            $resolvedStatus = OrganizationProcessStatus::ACTIVE;
+        } else {
+            $paused = $statuses->first(static fn (OrganizationProcessStatus $status): bool => $status->isPaused());
+            $resolvedStatus = $paused instanceof OrganizationProcessStatus
+                ? $paused
+                : OrganizationProcessStatus::INACTIVE;
+        }
+
+        return [$createdAt, $resolvedStatus->getLabel()];
     }
 
     private static function judicialStatusLabel(Process $process): string

@@ -137,3 +137,58 @@ it('deactivates organization links on phantom instances without deleting the pro
     ]);
     expect(Process::query()->find($phantomProcess->id))->not->toBeNull();
 });
+
+it('does not deactivate an instance with null litigants when it has its own unique actuaciones', function (): void {
+    $organization = Organization::factory()->create();
+    $processNumber = fake()->unique()->numerify('#######################');
+
+    $siblingWithLitigants = Process::factory()->create([
+        'process_number' => $processNumber,
+        'court' => 'JUZGADO 005 CIVIL MUNICIPAL DE ARMENIA',
+        'department' => 'QUINDÍO',
+        'process_date' => '2024-01-12',
+        'litigants' => 'Demandante: ELIZABET BURGOS DUQUE | Demandado: SIN - NOTIFICAR',
+    ]);
+
+    $realInstance = Process::factory()->create([
+        'process_number' => $processNumber,
+        'court' => 'JUZGADO 005 CIVIL MUNICIPAL DE ARMENIA',
+        'department' => 'QUINDÍO',
+        'process_date' => '2024-01-12',
+        'litigants' => null,
+    ]);
+
+    $siblingWithLitigants->organizations()->attach($organization->id, [
+        'interest_date' => now()->toDateString(),
+        'is_active' => true,
+        'status' => 'active',
+    ]);
+    $realInstance->organizations()->attach($organization->id, [
+        'interest_date' => now()->toDateString(),
+        'is_active' => true,
+        'status' => 'active',
+    ]);
+
+    ProcessAction::factory()->create([
+        'process_id' => $realInstance->id,
+        'action_registration_id' => 3333333333,
+        'action' => 'Traslado Reposición 3 Días - Art. 319 C.G.P.',
+        'action_date' => '2026-11-19',
+        'registration_date' => '2026-11-19',
+    ]);
+
+    $dryRunResult = app(RepairPhantomProcessInstancesService::class)->repairRadicado($processNumber, dryRun: true);
+    expect($dryRunResult->phantomInstancesDetected)->toBe(0)
+        ->and($dryRunResult->organizationLinksDeactivated)->toBe(0);
+
+    $result = app(RepairPhantomProcessInstancesService::class)->repairRadicado($processNumber);
+    expect($result->phantomInstancesDetected)->toBe(0)
+        ->and($result->organizationLinksDeactivated)->toBe(0);
+
+    $this->assertDatabaseHas('organization_processes', [
+        'organization_id' => $organization->id,
+        'process_id' => $realInstance->id,
+        'is_active' => true,
+        'status' => 'active',
+    ]);
+});

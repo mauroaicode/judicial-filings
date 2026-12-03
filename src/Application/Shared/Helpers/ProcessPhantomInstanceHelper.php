@@ -59,6 +59,10 @@ final class ProcessPhantomInstanceHelper
             return false;
         }
 
+        if ($process->actions()->exists()) {
+            return false;
+        }
+
         return $siblings->contains(
             fn (Process $other): bool => $other->id !== $process->id
                 && self::sameFolderMetadata($process, $other)
@@ -70,11 +74,16 @@ final class ProcessPhantomInstanceHelper
      * Same as {@see isLikelyPhantomDuplicate} but ignores propagated subjects so phantoms
      * that were enriched by subject copy can still be unlinked from organizations.
      *
+     * Never treats an instance with its own recorded process_actions as a phantom:
+     * legacy registrations left `litigants` null while storing subjects in `process_subjects`
+     * and full judicial history in `process_actions`.
+     *
      * @param  Collection<int, Process>  $siblings
      */
     public static function isLikelyPhantomForOrganizationTracking(
         Process $process,
         Collection $siblings,
+        bool $ignoreActions = false,
     ): bool {
         if (! (bool) config('judicial-sync.skip_phantom_instance_actuaciones', true)) {
             return false;
@@ -85,6 +94,10 @@ final class ProcessPhantomInstanceHelper
         }
 
         if (self::isIntrinsicallyRichInstance($process)) {
+            return false;
+        }
+
+        if (! $ignoreActions && $process->actions()->exists()) {
             return false;
         }
 

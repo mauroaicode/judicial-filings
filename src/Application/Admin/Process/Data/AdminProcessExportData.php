@@ -106,7 +106,7 @@ class AdminProcessExportData extends Data
             last_api_update_from: $this->last_api_update_from,
             last_api_update_to: $this->last_api_update_to,
             status: $this->status,
-            status_on_process_table: true,
+            status_on_process_table: false,
             has_multiple_instances: $this->has_multiple_instances,
             lawyer_role: $this->lawyer_role,
             severity_color: $this->severity_color,

@@ -6,7 +6,6 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
-use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Src\Application\AppUser\Process\Jobs\GenerateAppUserProcessExportJob;
 use Src\Application\AppUser\Process\Notifications\AppUserProcessExportFinishedNotification;
@@ -55,13 +54,15 @@ it('queues an export job on the dedicated app_user queue and returns 202', funct
         ->assertJsonPath('export.organization_id', $this->organization->id)
         ->assertJsonPath('export.filters.scope', 'app_user_processes')
         ->assertJsonPath('export.filters.severity_color', 'red')
-        ->assertJsonPath('export.filters.include_actions', true)
+        ->assertJsonPath('export.filters.include_actions', false)
+        ->assertJsonPath('export.filters.actions_from', null)
+        ->assertJsonPath('export.filters.actions_to', null)
         ->assertJsonPath('export.downloadable', false);
 
     Queue::assertPushedOn('exports-app-user', GenerateAppUserProcessExportJob::class);
 });
 
-it('generates an excel workbook respecting semaphore, status, subjects, and actuaciones filters', function (): void {
+it('generates an excel workbook respecting semaphore, status and subjects, without actuaciones', function (): void {
     Notification::fake();
 
     // Red active plaintiff process (matches)
@@ -89,20 +90,6 @@ it('generates an excel workbook respecting semaphore, status, subjects, and actu
         'name_or_business_name' => 'CARLOS PEREZ',
     ]);
     $redProcess->subjects()->attach([$plaintiff->id, $defendant->id]);
-    ProcessAction::factory()->create([
-        'process_id' => $redProcess->id,
-        'action_date' => '2026-05-10',
-        'action' => 'AUTO LIBRA MANDAMIENTO',
-        'annotation' => 'Se libra mandamiento ejecutivo',
-        'cons_action' => 1,
-    ]);
-    ProcessAction::factory()->create([
-        'process_id' => $redProcess->id,
-        'action_date' => '2025-01-15',
-        'action' => 'ACTUACION FUERA DE RANGO',
-        'cons_action' => 0,
-    ]);
-
     // Green active process (should NOT match severity_color=red)
     $greenProcess = Process::factory()->create([
         'process_number' => '11001400300120260010200',
@@ -147,7 +134,7 @@ it('generates an excel workbook respecting semaphore, status, subjects, and actu
 
     $exportId = $createResponse->json('export.id');
 
-    $job = new GenerateAppUserProcessExportJob($exportId, 0, true);
+    $job = new GenerateAppUserProcessExportJob($exportId);
     $job->handle(
         app(AppUserProcessExportQueryService::class),
         app(AppUserProcessExportActionQueryService::class),
@@ -158,11 +145,11 @@ it('generates an excel workbook respecting semaphore, status, subjects, and actu
     $export = ProcessExport::query()->findOrFail($exportId);
     expect($export->status)->toBe(ProcessExportStatus::Completed);
     expect($export->row_count)->toBe(1);
-    expect($export->action_row_count)->toBe(1);
+    expect($export->action_row_count)->toBe(0);
     expect(Storage::disk('local')->exists((string) $export->file_path))->toBeTrue();
 
     $spreadsheet = IOFactory::load(Storage::disk('local')->path((string) $export->file_path));
-    expect($spreadsheet->getSheetNames())->toBe(['Procesos', 'Actuaciones']);
+    expect($spreadsheet->getSheetNames())->toBe(['Procesos']);
 
     $processesRows = $spreadsheet->getSheetByName('Procesos')?->toArray();
     expect($processesRows)->toHaveCount(2);
@@ -184,11 +171,6 @@ it('generates an excel workbook respecting semaphore, status, subjects, and actu
     expect($processesRows[1][6])->toBe('Activo');
     expect($processesRows[1][8])->toBe('BANCO ALFA S.A.');
     expect($processesRows[1][9])->toBe('CARLOS PEREZ');
-
-    $actionsRows = $spreadsheet->getSheetByName('Actuaciones')?->toArray();
-    expect($actionsRows)->toHaveCount(2);
-    expect($actionsRows[1][1])->toBe('11001400300120260010100');
-    expect($actionsRows[1][4])->toBe('AUTO LIBRA MANDAMIENTO');
 
     Notification::assertSentTo($this->appUser, AppUserProcessExportFinishedNotification::class);
 
@@ -252,9 +234,8 @@ it('can rerun an existing export and isolates exports across organizations', fun
     Queue::assertPushedOn('exports-app-user', GenerateAppUserProcessExportJob::class);
 });
 
-it('fails fast with a clear message when actuaciones exceed max_action_rows', function (): void {
+it('ignores stored include_actions flags and never generates an actuaciones sheet', function (): void {
     Notification::fake();
-    config()->set('process-export.max_action_rows', 1);
 
     $process = Process::factory()->create(['process_number' => '11001400300120260020100']);
     OrganizationProcess::query()->create([
@@ -276,18 +257,18 @@ it('fails fast with a clear message when actuaciones exceed max_action_rows', fu
         ],
     ]);
 
-    (new GenerateAppUserProcessExportJob($export->id, 0, true))->handle(
+    (new GenerateAppUserProcessExportJob($export->id))->handle(
         app(AppUserProcessExportQueryService::class),
         app(AppUserProcessExportActionQueryService::class),
         app(NotifyAppUserProcessExportFinishedService::class),
     );
 
     $export->refresh();
-    expect($export->status)->toBe(ProcessExportStatus::Failed);
-    expect($export->action_row_count)->toBe(2);
-    expect($export->error_message)->not->toBeEmpty();
+    expect($export->status)->toBe(ProcessExportStatus::Completed);
+    expect($export->action_row_count)->toBe(0);
 
-    Notification::assertSentTo($this->appUser, AppUserProcessExportFinishedNotification::class);
+    $spreadsheet = IOFactory::load(Storage::disk('local')->path((string) $export->file_path));
+    expect($spreadsheet->getSheetNames())->toBe(['Procesos']);
 });
 
 it('defers execution when a daily judicial sync batch is active', function (): void {

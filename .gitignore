@@ -22,4 +22,5 @@ yarn-error.log
 /.vscode
 /.zed
 /docs
+/skills
 composer.lock
