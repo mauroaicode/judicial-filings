@@ -27,7 +27,7 @@ use Src\Domain\Process\Models\ProcessSubject;
 use Src\Domain\Shared\Enums\SeverityColor;
 
 beforeEach(function (): void {
-    config()->set('process-export.defer_while_sync_active', false);
+    config()->set('process-export.app_user_defer_while_sync_active', false);
     config()->set('process-export.disk', 'local');
     config()->set('process-export.app_user_queue', 'exports-app-user');
     Storage::fake('local');
@@ -271,8 +271,8 @@ it('ignores stored include_actions flags and never generates an actuaciones shee
     expect($spreadsheet->getSheetNames())->toBe(['Procesos']);
 });
 
-it('defers execution when a daily judicial sync batch is active', function (): void {
-    config()->set('process-export.defer_while_sync_active', true);
+it('runs app_user exports during an active daily sync by default and defers only when explicitly enabled', function (): void {
+    Notification::fake();
     Queue::fake();
 
     JudicialSyncRun::query()->create([
@@ -281,11 +281,179 @@ it('defers execution when a daily judicial sync batch is active', function (): v
         'started_at' => now(),
     ]);
 
-    $export = ProcessExport::factory()->create([
+    // Default behavior: runs immediately without blocking the user for 2 hours
+    config()->set('process-export.app_user_defer_while_sync_active', false);
+    $immediateExport = ProcessExport::factory()->create([
+        'organization_id' => $this->organization->id,
+        'requested_by' => $this->appUser->id,
+        'status' => ProcessExportStatus::Pending,
+        'filters' => [
+            'scope' => 'app_user_processes',
+            'format' => 'pdf',
+        ],
+    ]);
+
+    (new GenerateAppUserProcessExportJob($immediateExport->id))->handle(
+        app(AppUserProcessExportQueryService::class),
+        app(AppUserProcessExportActionQueryService::class),
+        app(NotifyAppUserProcessExportFinishedService::class),
+    );
+
+    expect($immediateExport->fresh()->status)->toBe(ProcessExportStatus::Completed);
+
+    // Emergency brake enabled via env/config: defers while sync is active
+    config()->set('process-export.app_user_defer_while_sync_active', true);
+    $deferredExport = ProcessExport::factory()->create([
         'organization_id' => $this->organization->id,
         'requested_by' => $this->appUser->id,
         'status' => ProcessExportStatus::Pending,
         'filters' => ['scope' => 'app_user_processes'],
+    ]);
+
+    (new GenerateAppUserProcessExportJob($deferredExport->id))->handle(
+        app(AppUserProcessExportQueryService::class),
+        app(AppUserProcessExportActionQueryService::class),
+        app(NotifyAppUserProcessExportFinishedService::class),
+    );
+
+    expect($deferredExport->fresh()->status)->toBe(ProcessExportStatus::Pending);
+    Queue::assertPushedOn('exports-app-user', GenerateAppUserProcessExportJob::class, function (GenerateAppUserProcessExportJob $job) use ($deferredExport): bool {
+        return $job->processExportId === $deferredExport->id && $job->syncDeferCount === 1;
+    });
+});
+
+it('queues a pdf export on the dedicated app_user queue and rejects invalid formats', function (): void {
+    Queue::fake();
+
+    $this->postJson('/api/app-user/processes/export', [
+        'format' => 'csv',
+    ])->assertStatus(422)
+        ->assertJsonValidationErrors(['format']);
+
+    $response = $this->postJson('/api/app-user/processes/export', [
+        'format' => 'pdf',
+        'status' => OrganizationProcessStatus::INACTIVE->value,
+    ]);
+
+    $response->assertStatus(202)
+        ->assertJsonPath('export.format', 'pdf')
+        ->assertJsonPath('export.filters.format', 'pdf')
+        ->assertJsonPath('export.filters.status', OrganizationProcessStatus::INACTIVE->value)
+        ->assertJsonPath('export.status', ProcessExportStatus::Pending->value);
+
+    Queue::assertPushedOn('exports-app-user', GenerateAppUserProcessExportJob::class);
+});
+
+it('generates a filtered processes list pdf, notifies the user, supports rerun, and downloads as pdf', function (): void {
+    Notification::fake();
+
+    $inactiveProcess = Process::factory()->create([
+        'process_number' => '11001400300120260030100',
+        'court' => 'JUZGADO 005 CIVIL MUNICIPAL',
+        'process_class' => 'EJECUTIVO',
+        'last_activity_date' => Carbon::now()->subDays(90),
+    ]);
+    OrganizationProcess::query()->create([
+        'interest_date' => now()->toDateString(),
+        'organization_id' => $this->organization->id,
+        'process_id' => $inactiveProcess->id,
+        'status' => OrganizationProcessStatus::INACTIVE->value,
+        'is_active' => false,
+        'lawyer_role' => ProcessLawyerRole::DEFENDANT->value,
+    ]);
+    $plaintiff = ProcessSubject::factory()->create([
+        'subject_type' => ProcessSubject::TYPE_PLAINTIFF,
+        'name_or_business_name' => 'FINANCIERA BETA S.A.',
+    ]);
+    $inactiveProcess->subjects()->attach($plaintiff->id);
+
+    // Active process (should NOT match status=inactive)
+    $activeProcess = Process::factory()->create([
+        'process_number' => '11001400300120260030200',
+        'last_activity_date' => Carbon::now()->subDays(3),
+    ]);
+    OrganizationProcess::query()->create([
+        'interest_date' => now()->toDateString(),
+        'organization_id' => $this->organization->id,
+        'process_id' => $activeProcess->id,
+        'status' => OrganizationProcessStatus::ACTIVE->value,
+        'is_active' => true,
+        'lawyer_role' => ProcessLawyerRole::PLAINTIFF->value,
+        'inactivity_alert_level' => SeverityColor::GREEN->value,
+    ]);
+
+    Queue::fake();
+
+    $createResponse = $this->postJson('/api/app-user/processes/export', [
+        'format' => 'pdf',
+        'status' => OrganizationProcessStatus::INACTIVE->value,
+        'include_plaintiffs' => true,
+        'include_defendants' => true,
+        'include_other_subjects' => false,
+    ])->assertStatus(202);
+
+    $exportId = $createResponse->json('export.id');
+
+    $job = new GenerateAppUserProcessExportJob($exportId);
+    $job->handle(
+        app(AppUserProcessExportQueryService::class),
+        app(AppUserProcessExportActionQueryService::class),
+        app(NotifyAppUserProcessExportFinishedService::class),
+    );
+
+    /** @var ProcessExport $export */
+    $export = ProcessExport::query()->findOrFail($exportId);
+    expect($export->status)->toBe(ProcessExportStatus::Completed);
+    expect($export->row_count)->toBe(1);
+    expect($export->action_row_count)->toBe(0);
+    expect((string) $export->file_name)->toEndWith('.pdf');
+    expect((string) $export->file_path)->toEndWith('.pdf');
+    expect(Storage::disk('local')->exists((string) $export->file_path))->toBeTrue();
+
+    $pdfBytes = (string) Storage::disk('local')->get((string) $export->file_path);
+    expect($pdfBytes)->toStartWith('%PDF-');
+
+    Notification::assertSentTo($this->appUser, AppUserProcessExportFinishedNotification::class);
+
+    $this->getJson("/api/app-user/processes/exports/{$exportId}")
+        ->assertOk()
+        ->assertJsonPath('export.format', 'pdf')
+        ->assertJsonPath('export.downloadable', true);
+
+    $this->get("/api/app-user/processes/exports/{$exportId}/download")
+        ->assertOk()
+        ->assertHeader('content-type', 'application/pdf');
+
+    $this->postJson("/api/app-user/processes/exports/{$exportId}/rerun")
+        ->assertStatus(202)
+        ->assertJsonPath('export.format', 'pdf')
+        ->assertJsonPath('export.filters.format', 'pdf')
+        ->assertJsonPath('export.filters.status', OrganizationProcessStatus::INACTIVE->value);
+});
+
+it('fails gracefully when pdf export exceeds max_pdf_rows limit', function (): void {
+    Notification::fake();
+    config()->set('process-export.max_pdf_rows', 1);
+
+    foreach (['11001400300120260040100', '11001400300120260040200'] as $number) {
+        $process = Process::factory()->create(['process_number' => $number]);
+        OrganizationProcess::query()->create([
+            'interest_date' => now()->toDateString(),
+            'organization_id' => $this->organization->id,
+            'process_id' => $process->id,
+            'status' => OrganizationProcessStatus::ACTIVE->value,
+            'is_active' => true,
+        ]);
+    }
+
+    $export = ProcessExport::factory()->create([
+        'organization_id' => $this->organization->id,
+        'requested_by' => $this->appUser->id,
+        'status' => ProcessExportStatus::Pending,
+        'filters' => [
+            'scope' => 'app_user_processes',
+            'format' => 'pdf',
+        ],
     ]);
 
     (new GenerateAppUserProcessExportJob($export->id))->handle(
@@ -294,8 +462,9 @@ it('defers execution when a daily judicial sync batch is active', function (): v
         app(NotifyAppUserProcessExportFinishedService::class),
     );
 
-    expect($export->fresh()->status)->toBe(ProcessExportStatus::Pending);
-    Queue::assertPushedOn('exports-app-user', GenerateAppUserProcessExportJob::class, function (GenerateAppUserProcessExportJob $job) use ($export): bool {
-        return $job->processExportId === $export->id && $job->syncDeferCount === 1;
-    });
+    $export->refresh();
+    expect($export->status)->toBe(ProcessExportStatus::Failed);
+    expect($export->row_count)->toBe(2);
+    expect($export->error_message)->not->toBeNull();
+    Notification::assertSentTo($this->appUser, AppUserProcessExportFinishedNotification::class);
 });

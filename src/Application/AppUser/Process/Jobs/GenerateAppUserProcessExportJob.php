@@ -16,6 +16,7 @@ use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use Src\Application\AppUser\Process\Data\AppUserProcessExportData;
 use Src\Application\AppUser\Process\Exports\AppUserProcessWorkbookExport;
+use Src\Application\AppUser\Process\Pdf\GenerateAppUserProcessesListPdfService;
 use Src\Application\AppUser\Process\Services\NotifyAppUserProcessExportFinishedService;
 use Src\Application\AppUser\Process\Support\AppUserProcessExportActionQueryService;
 use Src\Application\AppUser\Process\Support\AppUserProcessExportQueryService;
@@ -50,6 +51,7 @@ class GenerateAppUserProcessExportJob implements ShouldQueue
         AppUserProcessExportQueryService $queryService,
         AppUserProcessExportActionQueryService $actionQueryService,
         NotifyAppUserProcessExportFinishedService $notifier,
+        ?GenerateAppUserProcessesListPdfService $pdfService = null,
     ): void {
         $export = ProcessExport::query()->with('organization')->find($this->processExportId);
         if (! $export instanceof ProcessExport || $export->organization_id === null) {
@@ -121,26 +123,60 @@ class GenerateAppUserProcessExportJob implements ShouldQueue
             $directory = trim((string) config('process-export.directory', 'exports/processes'), '/');
             $slug = Str::slug($export->organization?->name ?: 'organizacion');
             $timestamp = now()->format('Ymd-His');
-            $fileName = sprintf('procesos-%s-%s.xlsx', $slug, $timestamp);
-            $filePath = sprintf('%s/app-user/%s/%s.xlsx', $directory, $export->organization_id, $export->id);
 
-            Storage::disk($disk)->makeDirectory(dirname($filePath));
+            if ($filters->isPdf()) {
+                $maxPdfRows = (int) config('process-export.max_pdf_rows', 2000);
+                $processCount = $queryService->countRows($export->organization_id, $filters);
 
-            $workbook = new AppUserProcessWorkbookExport(
-                organizationId: $export->organization_id,
-                filters: $filters,
-                processQueryService: $queryService,
-                actionQueryService: $actionQueryService,
-            );
+                if ($maxPdfRows > 0 && $processCount > $maxPdfRows) {
+                    $export->forceFill([
+                        'status' => ProcessExportStatus::Failed,
+                        'row_count' => $processCount,
+                        'error_message' => __('process.export_pdf_limit_exceeded', [
+                            'count' => number_format($processCount),
+                            'max' => number_format($maxPdfRows),
+                        ]),
+                        'completed_at' => now(),
+                    ])->save();
 
-            Excel::store($workbook, $filePath, $disk, \Maatwebsite\Excel\Excel::XLSX);
+                    $notifier->handle($export->fresh());
+
+                    return;
+                }
+
+                $fileName = sprintf('procesos-%s-%s.pdf', $slug, $timestamp);
+                $filePath = sprintf('%s/app-user/%s/%s.pdf', $directory, $export->organization_id, $export->id);
+
+                Storage::disk($disk)->makeDirectory(dirname($filePath));
+
+                $pdfGenerator = $pdfService ?? app(GenerateAppUserProcessesListPdfService::class);
+                $rowCount = $pdfGenerator->store($export->organization, $filters, $disk, $filePath);
+                $actionRowCount = 0;
+            } else {
+                $fileName = sprintf('procesos-%s-%s.xlsx', $slug, $timestamp);
+                $filePath = sprintf('%s/app-user/%s/%s.xlsx', $directory, $export->organization_id, $export->id);
+
+                Storage::disk($disk)->makeDirectory(dirname($filePath));
+
+                $workbook = new AppUserProcessWorkbookExport(
+                    organizationId: $export->organization_id,
+                    filters: $filters,
+                    processQueryService: $queryService,
+                    actionQueryService: $actionQueryService,
+                );
+
+                Excel::store($workbook, $filePath, $disk, \Maatwebsite\Excel\Excel::XLSX);
+
+                $rowCount = $workbook->processRowCount();
+                $actionRowCount = $workbook->actionRowCount();
+            }
 
             $ttlHours = max(1, (int) config('process-export.ttl_hours', 24));
 
             $export->forceFill([
                 'status' => ProcessExportStatus::Completed,
-                'row_count' => $workbook->processRowCount(),
-                'action_row_count' => $workbook->actionRowCount(),
+                'row_count' => $rowCount,
+                'action_row_count' => $actionRowCount,
                 'disk' => $disk,
                 'file_path' => $filePath,
                 'file_name' => $fileName,
@@ -188,7 +224,7 @@ class GenerateAppUserProcessExportJob implements ShouldQueue
 
     private function shouldDeferForActiveSync(): bool
     {
-        if (! config('process-export.defer_while_sync_active', true)) {
+        if (! config('process-export.app_user_defer_while_sync_active', false)) {
             return false;
         }
 

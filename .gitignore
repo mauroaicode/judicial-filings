@@ -23,4 +23,5 @@ yarn-error.log
 /.zed
 /docs
 /skills
+/agents
 composer.lock

@@ -17,6 +17,7 @@ class AppUserProcessExportResource extends Resource
         public string $id,
         public string $organization_id,
         public string $status,
+        public string $format,
         public ?array $filters,
         public int $row_count,
         public int $action_row_count,
@@ -33,11 +34,13 @@ class AppUserProcessExportResource extends Resource
     public static function fromModel(ProcessExport $export): self
     {
         $downloadable = $export->isDownloadable();
+        $format = (($export->filters['format'] ?? null) === 'pdf') ? 'pdf' : 'xlsx';
 
         return new self(
             id: $export->id,
             organization_id: (string) $export->organization_id,
             status: $export->status->value,
+            format: $format,
             filters: $export->filters,
             row_count: $export->row_count,
             action_row_count: (int) ($export->action_row_count ?? 0),

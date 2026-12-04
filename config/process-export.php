@@ -34,6 +34,13 @@ return [
     */
     'defer_while_sync_active' => (bool) env('PROCESS_EXPORT_DEFER_WHILE_SYNC', true),
 
+    /**
+     * AppUser exports never read process_actions (only paginated SELECTs on processes/subjects),
+     * so they can safely run during the daily sync when protected by a single-worker supervisor
+     * and max_pdf_rows. Can be enabled via .env as an emergency brake.
+     */
+    'app_user_defer_while_sync_active' => (bool) env('APP_USER_PROCESS_EXPORT_DEFER_WHILE_SYNC', false),
+
     'sync_defer_seconds' => (int) env('PROCESS_EXPORT_SYNC_DEFER_SECONDS', 60),
 
     'sync_defer_max_releases' => (int) env('PROCESS_EXPORT_SYNC_DEFER_MAX_RELEASES', 60),
@@ -59,6 +66,9 @@ return [
 
     /** Hard cap for actuaciones rows in a single workbook (fail fast with a clear error). */
     'max_action_rows' => (int) env('PROCESS_EXPORT_MAX_ACTION_ROWS', 100000),
+
+    /** Hard cap for process rows in a single PDF export to protect DomPDF memory usage. */
+    'max_pdf_rows' => (int) env('PROCESS_EXPORT_MAX_PDF_ROWS', 800),
 
     /*
     |--------------------------------------------------------------------------

@@ -12,6 +12,7 @@ use Src\Application\AppUser\Process\Data\AppUserProcessExportData;
 use Src\Application\Shared\Data\ProcessFilterData;
 use Src\Application\Shared\Helpers\DateFormatHelper;
 use Src\Application\Shared\Helpers\ProcessAlertLevelHelper;
+use Src\Application\Shared\Helpers\ProcessNumberFormatHelper;
 use Src\Application\Shared\Helpers\ProcessRepresentativeSeverityFilter;
 use Src\Application\Shared\Helpers\ProcessSemaphoreHelper;
 use Src\Application\Shared\Helpers\SamaiCourtNameHelper;
@@ -30,6 +31,28 @@ readonly class AppUserProcessExportQueryService
      * @return Generator<int, array<string, mixed>>
      */
     public function yieldRows(string $organizationId, AppUserProcessExportData $filters): Generator
+    {
+        foreach ($this->yieldGroupedInstances($organizationId, $filters) as $instances) {
+            yield $this->mapRadicadoRow($instances, $organizationId, $filters);
+        }
+    }
+
+    /**
+     * Yield structured PDF rows for the authenticated organization's filtered processes.
+     *
+     * @return Generator<int, array<string, mixed>>
+     */
+    public function yieldPdfRows(string $organizationId, AppUserProcessExportData $filters): Generator
+    {
+        foreach ($this->yieldGroupedInstances($organizationId, $filters) as $instances) {
+            yield $this->mapPdfRadicadoRow($instances, $organizationId, $filters);
+        }
+    }
+
+    /**
+     * @return Generator<int, Collection<int, Process>>
+     */
+    private function yieldGroupedInstances(string $organizationId, AppUserProcessExportData $filters): Generator
     {
         $chunkSize = max(1, (int) config('process-export.chunk_size', 100));
         $needsSubjects = $filters->needsSubjects();
@@ -64,7 +87,7 @@ readonly class AppUserProcessExportQueryService
                     continue;
                 }
 
-                yield $this->mapRadicadoRow($instances, $organizationId, $filters);
+                yield $instances;
             }
         }
     }
@@ -199,6 +222,113 @@ readonly class AppUserProcessExportQueryService
         }
 
         return $row;
+    }
+
+    /**
+     * @param  Collection<int, Process>  $instances
+     * @return array<string, mixed>
+     */
+    private function mapPdfRadicadoRow(
+        Collection $instances,
+        string $organizationId,
+        AppUserProcessExportData $filters,
+    ): array {
+        /** @var Process $representative */
+        $representative = $instances
+            ->sortByDesc(fn (Process $process): int => $process->last_activity_date?->getTimestamp() ?? 0)
+            ->first();
+
+        /** @var Organization|null $organization */
+        $organization = $representative->organizations->firstWhere('id', $organizationId);
+
+        $court = $instances
+            ->map(fn (Process $process): string => SamaiCourtNameHelper::forDisplay($process->court))
+            ->filter()
+            ->sort()
+            ->last();
+
+        $processClass = $instances
+            ->map(fn (Process $process): string => mb_strtoupper(trim((string) $process->process_class)))
+            ->filter()
+            ->sort()
+            ->last();
+
+        $lawyerRole = $this->resolveLawyerRole($organization);
+        $trackingStatus = OrganizationProcessStatus::fromPivot($organization?->pivot);
+        [$semaphoreKey, $semaphoreLabel] = $this->resolvePdfSemaphore($representative, $organization, $trackingStatus, $lawyerRole);
+
+        $row = [
+            'process_number' => (string) $representative->process_number,
+            'process_number_formatted' => ProcessNumberFormatHelper::display($representative->process_number, (string) $representative->process_number),
+            'court' => $court ?: null,
+            'process_class' => $processClass ?: null,
+            'lawyer_role' => $this->formatLawyerRole($lawyerRole),
+            'semaphore_key' => $semaphoreKey,
+            'semaphore_label' => $semaphoreLabel,
+            'status' => $trackingStatus->value,
+            'status_label' => $this->formatTrackingStatus($trackingStatus),
+            'last_activity_date' => $representative->last_activity_date
+                ? DateFormatHelper::formatDate($representative->last_activity_date)
+                : null,
+            'plaintiff' => null,
+            'defendant' => null,
+            'other_subjects' => null,
+        ];
+
+        if ($filters->needsSubjects()) {
+            $subjects = $instances
+                ->flatMap(fn (Process $process): Collection => $process->subjects)
+                ->unique('id')
+                ->values();
+
+            if ($filters->include_plaintiffs) {
+                $row['plaintiff'] = $this->formatSubjectGroup($subjects, ProcessSubject::TYPE_PLAINTIFF);
+            }
+
+            if ($filters->include_defendants) {
+                $row['defendant'] = $this->formatSubjectGroup($subjects, ProcessSubject::TYPE_DEFENDANT);
+            }
+
+            if ($filters->include_other_subjects) {
+                $row['other_subjects'] = $this->formatOtherSubjects($subjects);
+            }
+        }
+
+        return $row;
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function resolvePdfSemaphore(
+        Process $process,
+        ?Organization $organization,
+        OrganizationProcessStatus $trackingStatus,
+        ?ProcessLawyerRole $lawyerRole,
+    ): array {
+        if ($trackingStatus === OrganizationProcessStatus::INACTIVE) {
+            return ['inactive', __('process.processes_list_pdf_semaphore_inactive')];
+        }
+
+        $semaphoreState = ProcessSemaphoreHelper::resolve($trackingStatus);
+        if ($semaphoreState['paused']) {
+            return ['paused', __('process.processes_list_pdf_semaphore_paused')];
+        }
+
+        $calculated = ProcessAlertLevelHelper::resolve(
+            $organization?->pivot?->inactivity_alert_level,
+            $process->last_activity_date,
+            $lawyerRole,
+        );
+
+        $alertLevel = ProcessSemaphoreHelper::resolveAlertLevel($trackingStatus, $calculated);
+
+        return match ($alertLevel) {
+            SeverityColor::RED->value => ['red', __('process.processes_list_pdf_semaphore_red')],
+            SeverityColor::YELLOW->value => ['yellow', __('process.processes_list_pdf_semaphore_yellow')],
+            SeverityColor::GREEN->value => ['green', __('process.processes_list_pdf_semaphore_green')],
+            default => ['none', __('process.processes_list_pdf_semaphore_none')],
+        };
     }
 
     private function resolveLawyerRole(?Organization $organization): ?ProcessLawyerRole

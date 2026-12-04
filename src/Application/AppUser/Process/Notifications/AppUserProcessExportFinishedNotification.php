@@ -69,16 +69,19 @@ class AppUserProcessExportFinishedNotification extends Notification implements S
         $orgName = $this->export->organization?->name ?: '—';
         $completed = $this->export->status === ProcessExportStatus::Completed;
         $downloadable = $this->export->isDownloadable();
+        $format = (($this->export->filters['format'] ?? null) === 'pdf') ? 'pdf' : 'xlsx';
+        $completedDescriptionKey = $format === 'pdf'
+            ? 'process.export_finished_pdf_notification_description'
+            : 'process.export_finished_excel_list_notification_description';
 
         return [
             'title' => $completed
                 ? __('process.export_finished_notification_title')
                 : __('process.export_failed_notification_title'),
             'description' => $completed
-                ? __('process.export_finished_notification_description', [
+                ? __($completedDescriptionKey, [
                     'organization' => $orgName,
                     'count' => $this->export->row_count,
-                    'actions' => (int) ($this->export->action_row_count ?? 0),
                 ])
                 : __('process.export_failed_notification_description', [
                     'organization' => $orgName,
@@ -89,6 +92,7 @@ class AppUserProcessExportFinishedNotification extends Notification implements S
             'organization_id' => $this->export->organization_id,
             'organization_name' => $orgName,
             'status' => $this->export->status->value,
+            'format' => $format,
             'row_count' => $this->export->row_count,
             'action_row_count' => (int) ($this->export->action_row_count ?? 0),
             'filters' => $this->export->filters,

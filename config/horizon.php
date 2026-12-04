@@ -154,20 +154,21 @@ return [
             'nice' => 0,
         ],
 
-        // Low concurrency on purpose: keep admin + app-user exports off judicial-sync workers.
+        // Strict single-worker supervisor: prevents concurrent heavy exports from competing
+        // with judicial-sync on RAM/CPU, gives CPU priority to sync/API (nice=10), and
+        // recycles the worker every 5 jobs so DomPDF/PhpSpreadsheet never retain memory.
         'supervisor-exports' => [
             'connection' => 'redis',
-            'queue' => ['exports', 'exports-app-user'],
-            'balance' => 'auto',
-            'autoScalingStrategy' => 'time',
+            'queue' => ['exports-app-user', 'exports'],
+            'balance' => false,
             'minProcesses' => 1,
-            'maxProcesses' => 2,
+            'maxProcesses' => 1,
             'maxTime' => 0,
-            'maxJobs' => 0,
-            'memory' => 512,
+            'maxJobs' => 5,
+            'memory' => 384,
             'tries' => 5,
             'timeout' => 900,
-            'nice' => 0,
+            'nice' => 10,
         ],
     ],
 
@@ -207,9 +208,7 @@ return [
             ],
             'supervisor-exports' => [
                 'minProcesses' => 1,
-                'maxProcesses' => 2,
-                'balanceMaxShift' => 1,
-                'balanceCooldown' => 3,
+                'maxProcesses' => 1,
             ],
         ],
 

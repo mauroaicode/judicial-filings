@@ -78,6 +78,8 @@ class AppUserProcessExportData extends Data
         public ?string $actions_from = null,
         #[Date]
         public ?string $actions_to = null,
+        #[In(['xlsx', 'pdf'])]
+        public string $format = 'xlsx',
     ) {
         // AppUser exports are process-list only; actuaciones stay on the per-process PDF.
         $this->include_actions = false;
@@ -147,7 +149,13 @@ class AppUserProcessExportData extends Data
             'include_actions' => $this->include_actions,
             'actions_from' => $this->actions_from,
             'actions_to' => $this->actions_to,
+            'format' => $this->format,
         ];
+    }
+
+    public function isPdf(): bool
+    {
+        return $this->format === 'pdf';
     }
 
     public function needsSubjects(): bool
@@ -189,6 +197,7 @@ class AppUserProcessExportData extends Data
             include_plaintiffs: (bool) ($filters['include_plaintiffs'] ?? true),
             include_defendants: (bool) ($filters['include_defendants'] ?? true),
             include_other_subjects: (bool) ($filters['include_other_subjects'] ?? true),
+            format: ($filters['format'] ?? null) === 'pdf' ? 'pdf' : 'xlsx',
         );
     }
 }

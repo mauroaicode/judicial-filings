@@ -94,10 +94,17 @@ readonly class AppUserProcessExportService
             throw new HttpException(410, __('process.export_file_missing'));
         }
 
+        $isPdf = ($export->filters['format'] ?? null) === 'pdf'
+            || str_ends_with(strtolower($export->file_path), '.pdf');
+
         return $disk->download(
             $export->file_path,
-            $export->file_name ?: 'procesos.xlsx',
-            ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']
+            $export->file_name ?: ($isPdf ? 'procesos.pdf' : 'procesos.xlsx'),
+            [
+                'Content-Type' => $isPdf
+                    ? 'application/pdf'
+                    : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ]
         );
     }
 }
