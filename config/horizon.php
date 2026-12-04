@@ -138,14 +138,14 @@ return [
             'nice' => 0,
         ],
 
-        // Low-traffic queues consolidated into one auto-scaled supervisor to save idle RAM.
+        // Low-traffic queues consolidated into a single shared worker (`balance => false`)
+        // to free ~320 MiB of idle RAM for judicial-sync concurrency.
         'supervisor-misc' => [
             'connection' => 'redis',
             'queue' => ['emails_account', 'emails_import_report', 'discord-notifications', 'presence', 'court-directory'],
-            'balance' => 'auto',
-            'autoScalingStrategy' => 'time',
+            'balance' => false,
             'minProcesses' => 1,
-            'maxProcesses' => 3,
+            'maxProcesses' => 1,
             'maxTime' => 0,
             'maxJobs' => 0,
             'memory' => 256,
@@ -175,11 +175,11 @@ return [
     'environments' => [
         'production' => [
             'supervisor-judicial-sync' => [
-                // Baja a 1 worker en reposo y escala rápido (+2 cada 5s) hasta el máximo durante el sync diario.
+                // Baja a 1 worker en reposo y escala rápido (+3 cada 5s) hasta el máximo durante el sync diario.
                 // Ajustable por .env (HORIZON_JUDICIAL_SYNC_MIN/MAX_PROCESSES) sin tocar código.
                 'minProcesses' => (int) env('HORIZON_JUDICIAL_SYNC_MIN_PROCESSES', 1),
                 'maxProcesses' => (int) env('HORIZON_JUDICIAL_SYNC_MAX_PROCESSES', 8),
-                'balanceMaxShift' => 2,
+                'balanceMaxShift' => 3,
                 'balanceCooldown' => 5,
             ],
             'supervisor-samai-sync' => [
@@ -202,9 +202,7 @@ return [
             ],
             'supervisor-misc' => [
                 'minProcesses' => 1,
-                'maxProcesses' => 3,
-                'balanceMaxShift' => 1,
-                'balanceCooldown' => 3,
+                'maxProcesses' => 1,
             ],
             'supervisor-exports' => [
                 'minProcesses' => 1,
@@ -231,7 +229,7 @@ return [
             ],
             'supervisor-misc' => [
                 'minProcesses' => 1,
-                'maxProcesses' => 2,
+                'maxProcesses' => 1,
             ],
             'supervisor-exports' => [
                 'minProcesses' => 1,
