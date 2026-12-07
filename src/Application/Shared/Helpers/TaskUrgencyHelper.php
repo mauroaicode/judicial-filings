@@ -77,10 +77,14 @@ final class TaskUrgencyHelper
      * Returns the urgency level that should trigger a notification, or null if none.
      *
      * Pre-due and due day are handled by due-date reminders. Urgency alerts start
-     * at 10+ days past due.
+     * at 10+ calendar days past due, but are only dispatched on Colombian business days.
      */
     public static function resolveNotifiableLevel(Task $task): ?TaskUrgencyLevel
     {
+        if (! BusinessDaysHelper::isBusinessDay(today())) {
+            return null;
+        }
+
         if ($task->status !== TaskStatus::PENDING) {
             return null;
         }

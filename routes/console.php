@@ -3,6 +3,7 @@
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
+use Src\Application\Shared\Helpers\BusinessDaysHelper;
 use Src\Application\Shared\Jobs\CheckInactiveProcessesJob;
 
 Artisan::command('inspire', function () {
@@ -11,8 +12,13 @@ Artisan::command('inspire', function () {
 
 Schedule::job(new CheckInactiveProcessesJob)->dailyAt('08:00');
 
-Schedule::command('tasks:send-due-date-reminders')->dailyAt('08:00');
-Schedule::command('tasks:send-urgency-alerts')->dailyAt('08:00');
+Schedule::command('tasks:send-due-date-reminders')
+    ->dailyAt('08:00')
+    ->when(fn (): bool => BusinessDaysHelper::isBusinessDay(today()));
+
+Schedule::command('tasks:send-urgency-alerts')
+    ->dailyAt('08:00')
+    ->when(fn (): bool => BusinessDaysHelper::isBusinessDay(today()));
 
 Schedule::command('horizon:snapshot')->everyFiveMinutes();
 

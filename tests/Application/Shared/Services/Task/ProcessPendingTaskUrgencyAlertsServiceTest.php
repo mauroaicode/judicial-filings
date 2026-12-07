@@ -18,6 +18,7 @@ use Src\Domain\Task\Enums\TaskUrgencyLevel;
 use Src\Domain\Task\Models\Task;
 
 beforeEach(function (): void {
+    Carbon::setTestNow('2026-03-13 08:00:00'); // Friday, business day in Colombia
     Notification::fake();
 
     $this->organization = Organization::factory()->create([
@@ -49,6 +50,10 @@ beforeEach(function (): void {
     ]);
 
     $this->service = app(ProcessPendingTaskUrgencyAlertsService::class);
+});
+
+afterEach(function (): void {
+    Carbon::setTestNow();
 });
 
 it('sends alert_1 notification once for a task 10 days past due', function (): void {
@@ -158,4 +163,27 @@ it('does not notify completed or trashed tasks', function (): void {
     Notification::assertNothingSentTo($this->appUser);
 
     expect(OrganizationNotification::query()->where('notifiable_id', $completed->id)->exists())->toBeFalse();
+});
+
+it('skips sending urgency alerts on weekends and sends on the next business day', function (): void {
+    $task = Task::factory()->create([
+        'organization_id' => $this->organization->id,
+        'process_id' => $this->process->id,
+        'due_date' => '2026-03-04', // 10 days past due on Saturday 2026-03-14
+        'reminder_days' => 3,
+    ]);
+
+    Carbon::setTestNow('2026-03-14 08:00:00'); // Saturday
+    $saturdayResult = $this->service->handle($this->organization->id);
+
+    expect($saturdayResult)->toBe(['processed' => 0, 'notified' => 0]);
+    expect($task->fresh()->last_notified_urgency_level)->toBeNull();
+    Notification::assertNothingSent();
+
+    Carbon::setTestNow('2026-03-16 08:00:00'); // Monday (next business day)
+    $mondayResult = $this->service->handle($this->organization->id);
+
+    expect($mondayResult['notified'])->toBe(1);
+    expect($task->fresh()->last_notified_urgency_level)->toBe(TaskUrgencyLevel::ALERT_1->value);
+    Notification::assertSentTo($this->appUser, TaskUrgencyInternalNotification::class);
 });

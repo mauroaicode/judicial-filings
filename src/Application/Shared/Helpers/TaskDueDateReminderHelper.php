@@ -22,11 +22,16 @@ final class TaskDueDateReminderHelper
     /**
      * Returns business days remaining when a due-date reminder should be sent, or null otherwise.
      *
-     * Notifies daily while: 0 <= business_days_remaining <= reminder_days (configured by user).
-     * `reminder_days` is interpreted as business days.
+     * Notifies on Colombian business days only while: 0 <= business_days_remaining <= reminder_days.
+     * `reminder_days` is interpreted as business days, so reminders automatically shift to the
+     * preceding business day when weekends or Colombian public holidays sit before the due date.
      */
     public static function resolveNotifiableDaysRemaining(Task $task): ?int
     {
+        if (! BusinessDaysHelper::isBusinessDay(today())) {
+            return null;
+        }
+
         if ($task->status !== TaskStatus::PENDING) {
             return null;
         }

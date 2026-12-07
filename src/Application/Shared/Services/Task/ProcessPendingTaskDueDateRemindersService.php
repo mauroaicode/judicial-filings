@@ -6,6 +6,7 @@ namespace Src\Application\Shared\Services\Task;
 
 use Illuminate\Support\Facades\Log;
 use Src\Application\Shared\DTOs\TaskDueDateReminderAlert;
+use Src\Application\Shared\Helpers\BusinessDaysHelper;
 use Src\Application\Shared\Helpers\TaskDueDateReminderHelper;
 use Src\Application\Shared\Services\Notification\TaskDueDateReminderNotificationService;
 use Src\Domain\Task\Enums\TaskStatus;
@@ -22,6 +23,15 @@ class ProcessPendingTaskDueDateRemindersService
      */
     public function handle(?string $organizationId = null): array
     {
+        if (! BusinessDaysHelper::isBusinessDay(today())) {
+            Log::channel(config('tasks.log_channel', 'stack'))->info('ProcessPendingTaskDueDateRemindersService skipped on non-business day', [
+                'organization_id' => $organizationId,
+                'date' => today()->toDateString(),
+            ]);
+
+            return ['processed' => 0, 'notified' => 0];
+        }
+
         $processed = 0;
         $notified = 0;
 

@@ -160,3 +160,38 @@ it('does not send due reminders after due date', function (): void {
     expect($result['notified'])->toBe(0);
     Notification::assertNothingSent();
 });
+
+it('skips sending due reminders on weekends and colombian holidays', function (): void {
+    $task = Task::factory()->create([
+        'organization_id' => $this->organization->id,
+        'process_id' => $this->process->id,
+        'due_date' => '2026-03-16', // Monday
+        'reminder_days' => 2,
+    ]);
+
+    Carbon::setTestNow('2026-03-14 08:00:00'); // Saturday
+    $saturdayResult = $this->service->handle($this->organization->id);
+
+    Carbon::setTestNow('2026-03-15 08:00:00'); // Sunday
+    $sundayResult = $this->service->handle($this->organization->id);
+
+    expect($saturdayResult)->toBe(['processed' => 0, 'notified' => 0]);
+    expect($sundayResult)->toBe(['processed' => 0, 'notified' => 0]);
+    expect($task->fresh()->last_due_reminder_sent_on)->toBeNull();
+    Notification::assertNothingSent();
+
+    // Colombian holiday (Batalla de Boyacá: Friday 2026-08-07)
+    $holidayTask = Task::factory()->create([
+        'organization_id' => $this->organization->id,
+        'process_id' => $this->process->id,
+        'due_date' => '2026-08-10',
+        'reminder_days' => 2,
+    ]);
+
+    Carbon::setTestNow('2026-08-07 08:00:00');
+    $holidayResult = $this->service->handle($this->organization->id);
+
+    expect($holidayResult)->toBe(['processed' => 0, 'notified' => 0]);
+    expect($holidayTask->fresh()->last_due_reminder_sent_on)->toBeNull();
+    Notification::assertNothingSent();
+});
