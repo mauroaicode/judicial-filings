@@ -1,0 +1,25 @@
+# Carpetas generadas y dependencias
+.repomix/
+graphify-out/
+vendor/
+node_modules/
+storage/
+public/
+documents/
+
+# Documentación local / sensible
+docs/
+PROMPT_PLANTILLA_EXCEL.md
+
+# Secretos y entorno
+.env
+.env.*
+
+# Metadatos y caché
+.idea/
+.vscode/
+.agents/.idea/
+.phpunit.cache/
+.phpunit.result.cache
+*.lock
+.DS_Store

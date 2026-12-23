@@ -1,0 +1,26 @@
+# Archivos generados por Repomix
+.repomix/
+
+# Dependencias, cachés y binarios
+vendor/
+node_modules/
+storage/
+public/
+documents/
+*.lock
+.phpunit.result.cache
+.phpunit.cache/
+.DS_Store
+
+# Documentación local / sensible (incluye conexion-servidor-produccion.md)
+docs/
+PROMPT_PLANTILLA_EXCEL.md
+
+# Secretos y entorno
+.env
+.env.*
+
+# Metadatos de IDE
+.idea/
+.vscode/
+.agents/.idea/

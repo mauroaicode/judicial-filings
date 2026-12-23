@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Src\Application\AppUser\Process\Jobs\SyncJudicialBranchJob;
 use Src\Domain\AppUser\Models\AppUser;
+use Src\Domain\CourtDirectory\Models\CourtDirectoryEntry;
 use Src\Domain\Organization\Models\Organization;
 use Src\Domain\Process\Enums\ProcessDataSourceSlug;
 use Src\Domain\Process\Models\Process;
@@ -866,4 +867,30 @@ it('requires lawyer_role when creating a process', function (): void {
 
     $response->assertStatus(422);
     $response->assertJsonValidationErrors(['lawyer_role']);
+});
+
+it('includes resolved court_directory with overridden desk code on app user process detail', function (): void {
+    $process = Process::factory()->create([
+        'process_number' => '76001400300120210022200',
+        'court' => 'JUZGADO 001 CIVIL MUNICIPAL DE EJECUCIÓN DE SENTENCIAS DE CALI',
+    ]);
+
+    $process->organizations()->attach($this->organization->id, [
+        'interest_date' => now()->toDateString(),
+        'is_active' => true,
+    ]);
+
+    CourtDirectoryEntry::factory()->create([
+        'email' => 'j01ejecmcali@cendoj.ramajudicial.gov.co',
+        'name' => 'Juzgado 01 Civil Municipal Ejecución Sentencias - Valle del Cauca - Cali',
+        'desk_code' => '760014303001',
+        'city' => 'Cali',
+        'is_active' => true,
+    ]);
+
+    $this->actingAs($this->appUser)
+        ->getJson("/api/app-user/processes/{$process->id}")
+        ->assertOk()
+        ->assertJsonPath('court_directory.desk_code', '760014303001')
+        ->assertJsonPath('court_directory.entries.0.email', 'j01ejecmcali@cendoj.ramajudicial.gov.co');
 });

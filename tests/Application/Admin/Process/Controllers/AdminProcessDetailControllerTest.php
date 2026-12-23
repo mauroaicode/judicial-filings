@@ -260,3 +260,24 @@ it('includes the desk emails on the admin process detail', function (): void {
         ->assertJsonPath('court_directory.desk_code', '760019999001')
         ->assertJsonPath('court_directory.entries.0.email', 'despacho-admin-test@cendoj.ramajudicial.gov.co');
 });
+
+it('uses the overridden desk code when the process moved to an execution court on admin detail', function (): void {
+    $process = Process::factory()->create([
+        'process_number' => '76001310300520190011100',
+        'court' => 'JUZGADO 702 DE EJECUCIÓN CIVIL DEL CIRCUITO DE CALI',
+    ]);
+
+    CourtDirectoryEntry::factory()->create([
+        'email' => 'j02ejecccali@cendoj.ramajudicial.gov.co',
+        'name' => 'Juzgado 02 Civil Circuito Ejecución Sentencias - Valle del Cauca - Cali',
+        'desk_code' => '760013403002',
+        'city' => 'Cali',
+        'is_active' => true,
+    ]);
+
+    $this->actingAs($this->user)
+        ->getJson("/api/admin/processes/{$process->id}")
+        ->assertOk()
+        ->assertJsonPath('court_directory.desk_code', '760013403002')
+        ->assertJsonPath('court_directory.entries.0.email', 'j02ejecccali@cendoj.ramajudicial.gov.co');
+});

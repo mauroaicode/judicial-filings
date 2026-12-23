@@ -19,6 +19,7 @@ use Src\Application\AppUser\Process\Services\ProcessFinderService;
 use Src\Application\AppUser\Process\Services\RegisterProcessService;
 use Src\Application\AppUser\Process\Services\RegisterSamaiProcessService;
 use Src\Application\AppUser\Process\Services\SmartProcessRegistrationResolverService;
+use Src\Application\Shared\CourtDirectory\Services\ResolveProcessCourtDirectoryService;
 use Src\Application\Shared\Data\ProcessFilterData;
 use Src\Application\Shared\Exceptions\ManualRegistrationRequiredException;
 use Src\Application\Shared\Helpers\ProcessSubjectIdentityHelper;
@@ -46,6 +47,7 @@ readonly class ProcessController
         private DispatchSamaiProcessRegistrationService $dispatchSamaiProcessRegistrationService,
         private RegisterSamaiProcessService $registerSamaiProcessService,
         private ExportProcessPdfService $exportProcessPdfService,
+        private ResolveProcessCourtDirectoryService $resolveProcessCourtDirectoryService,
     ) {}
 
     /**
@@ -119,6 +121,7 @@ readonly class ProcessController
             'process' => ProcessDetailResource::fromModel($process, $organization->id)->toArray(),
             'subjects' => $subjects->values()->all(),
             'subjects_summary' => ProcessSubjectSummaryHelper::summarize($uniqueSubjects),
+            'court_directory' => $this->resolveProcessCourtDirectoryService->handle($process),
         ]);
     }
 

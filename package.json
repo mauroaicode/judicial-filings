@@ -3,7 +3,12 @@
     "type": "module",
     "scripts": {
         "build": "vite build",
-        "dev": "vite"
+        "dev": "vite",
+        "repomix:update": "npx -y repomix",
+        "repomix:domain": "npx -y repomix --no-compress --include \"src/Domain/**,routes/**,database/migrations/**,composer.json\" -o .repomix/domain.xml",
+        "repomix:module": "npx -y repomix --no-compress -o .repomix/module.xml",
+        "graphify:update": "graphify update . && graphify cluster-only . --no-label --no-viz",
+        "context:update": "npm run graphify:update && npm run repomix:update"
     },
     "devDependencies": {
         "autoprefixer": "^10.4.20",
