@@ -24,4 +24,7 @@ yarn-error.log
 /docs
 /skills
 /agents
+/.repomix
+/graphify-out
 composer.lock
+.DS_Store
