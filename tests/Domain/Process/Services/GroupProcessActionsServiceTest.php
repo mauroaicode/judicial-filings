@@ -322,3 +322,256 @@ it('prefers the auto whose text appears in the fijacion annotation', function ()
         ->and($result['auto-queja']['fijacion_action_id'])->toBe('fij-1')
         ->and($result['auto-niega']['fijacion_action_id'])->toBe('fij-1');
 });
+
+it('pairs notificacion por edicto with same-day sentencia instead of an older auto', function (): void {
+    $oldAuto = groupProcessActionsPairingRow([
+        'process_action_id' => 'auto-old',
+        'action' => 'Auto resuelve renuncia poder',
+        'action_text' => 'Auto resuelve renuncia poder',
+        'cons_action' => 15,
+        'registration_date_iso' => '2026-09-20',
+        'action_date_iso' => '2026-09-20',
+    ]);
+    $edicto = groupProcessActionsPairingRow([
+        'process_action_id' => 'edicto-1',
+        'action' => 'Notificación por Edicto',
+        'action_text' => 'Notificación por Edicto',
+        'cons_action' => 21,
+        'registration_date_iso' => '2026-10-13',
+        'action_date_iso' => '2026-10-13',
+    ]);
+    $sentencia = groupProcessActionsPairingRow([
+        'process_action_id' => 'sentencia-1',
+        'action' => 'Sentencia 2da. instancia confirmada',
+        'action_text' => 'Sentencia 2da. instancia confirmada',
+        'cons_action' => 20,
+        'registration_date_iso' => '2026-10-13',
+        'action_date_iso' => '2026-10-13',
+    ]);
+
+    $result = app(GroupProcessActionsService::class)
+        ->handle(collect([$edicto, $sentencia, $oldAuto]))
+        ->keyBy('process_action_id');
+
+    expect($result['edicto-1']['notified_action_id'])->toBe('sentencia-1')
+        ->and($result['sentencia-1']['fijacion_action_id'])->toBe('edicto-1')
+        ->and($result['auto-old'])->not->toHaveKey('fijacion_action_id');
+});
+
+it('does not treat Auto Fijacion de Litigio as a fijacion during estrados hearing notifications', function (): void {
+    $radicado = '76001310500520240052900';
+    $rows = collect([
+        groupProcessActionsPairingRow([
+            'process_action_id' => 'act-25',
+            'process_number' => $radicado,
+            'action' => 'Auto resuelve concesión recurso apelación',
+            'action_text' => 'Auto resuelve concesión recurso apelación',
+            'cons_action' => 25,
+            'registration_date_iso' => '2026-11-19',
+            'action_date_iso' => '2026-07-30',
+        ]),
+        groupProcessActionsPairingRow([
+            'process_action_id' => 'act-24',
+            'process_number' => $radicado,
+            'action' => 'Sentencia de Primera Instancia',
+            'action_text' => 'Sentencia de Primera Instancia',
+            'cons_action' => 24,
+            'registration_date_iso' => '2026-11-19',
+            'action_date_iso' => '2026-07-30',
+        ]),
+        groupProcessActionsPairingRow([
+            'process_action_id' => 'act-23',
+            'process_number' => $radicado,
+            'action' => 'Auto que declara cerrado el debate probatorio',
+            'action_text' => 'Auto que declara cerrado el debate probatorio',
+            'cons_action' => 23,
+            'registration_date_iso' => '2026-11-19',
+            'action_date_iso' => '2026-07-30',
+        ]),
+        groupProcessActionsPairingRow([
+            'process_action_id' => 'act-22',
+            'process_number' => $radicado,
+            'action' => 'Auto Decreta Pruebas',
+            'action_text' => 'Auto Decreta Pruebas',
+            'cons_action' => 22,
+            'registration_date_iso' => '2026-11-19',
+            'action_date_iso' => '2026-07-30',
+        ]),
+        groupProcessActionsPairingRow([
+            'process_action_id' => 'act-21',
+            'process_number' => $radicado,
+            'action' => 'Auto Fijacion de Litigio',
+            'action_text' => 'Auto Fijacion de Litigio',
+            'cons_action' => 21,
+            'registration_date_iso' => '2026-11-19',
+            'action_date_iso' => '2026-07-30',
+        ]),
+        groupProcessActionsPairingRow([
+            'process_action_id' => 'act-20',
+            'process_number' => $radicado,
+            'action' => 'No Conciliada (Fracasado intento)',
+            'action_text' => 'No Conciliada (Fracasado intento)',
+            'cons_action' => 20,
+            'registration_date_iso' => '2026-11-19',
+            'action_date_iso' => '2026-07-30',
+        ]),
+    ]);
+
+    $consolidado = app(GroupProcessActionsService::class)->handleForConsolidado($rows);
+
+    expect($consolidado)->toHaveCount(6)
+        ->and($consolidado->every(fn (array $row): bool => empty($row['is_merged'])))->toBeTrue();
+});
+
+it('pairs fijacion estado with non-auto decisions such as Tener por no notificado', function (): void {
+    $radicado = '76520318400320260039500';
+    $fijacion = groupProcessActionsPairingRow([
+        'process_action_id' => 'fij-5',
+        'process_number' => $radicado,
+        'action' => 'Fijacion estado',
+        'action_text' => 'Fijacion estado',
+        'cons_action' => 5,
+        'registration_date_iso' => '2026-11-23',
+        'action_date_iso' => '2026-11-23',
+    ]);
+    $decision = groupProcessActionsPairingRow([
+        'process_action_id' => 'act-4',
+        'process_number' => $radicado,
+        'action' => 'Tener por no notificado',
+        'action_text' => 'Tener por no notificado',
+        'cons_action' => 4,
+        'registration_date_iso' => '2026-11-23',
+        'action_date_iso' => '2026-11-23',
+    ]);
+
+    $rows = app(GroupProcessActionsService::class)->handleForConsolidado(collect([$fijacion, $decision]));
+
+    expect($rows)->toHaveCount(1)
+        ->and($rows->first()['is_merged'])->toBeTrue()
+        ->and($rows->first()['notified_action_id'])->toBe('act-4')
+        ->and($rows->first()['linked_action_text'])->toBe('Tener por no notificado');
+});
+
+it('pairs uppercase accented PUBLICACIÓN ESTADO with same-day decisions', function (): void {
+    $fijacion = groupProcessActionsPairingRow([
+        'process_action_id' => 'pub-1',
+        'action' => 'PUBLICACIÓN ESTADO',
+        'action_text' => 'PUBLICACIÓN ESTADO',
+        'cons_action' => 10,
+    ]);
+    $decision = groupProcessActionsPairingRow([
+        'process_action_id' => 'dec-1',
+        'action' => 'Sentencia de Primera Instancia',
+        'action_text' => 'Sentencia de Primera Instancia',
+        'cons_action' => 9,
+    ]);
+
+    $result = app(GroupProcessActionsService::class)
+        ->handle(collect([$fijacion, $decision]))
+        ->keyBy('process_action_id');
+
+    expect($result['pub-1']['notified_action_id'])->toBe('dec-1')
+        ->and($result['dec-1']['fijacion_action_id'])->toBe('pub-1');
+});
+
+it('does not treat administrative notification or desfijacion titles as fijacion estado', function (): void {
+    $adminAction = groupProcessActionsPairingRow([
+        'process_action_id' => 'admin-1',
+        'action' => 'A Notificaciones y Comunicaciones',
+        'action_text' => 'A Notificaciones y Comunicaciones',
+        'cons_action' => 10,
+    ]);
+    $desfijacion = groupProcessActionsPairingRow([
+        'process_action_id' => 'desfij-1',
+        'action' => 'Desfijación edicto',
+        'action_text' => 'Desfijación edicto',
+        'cons_action' => 11,
+    ]);
+    $auto = groupProcessActionsPairingRow([
+        'process_action_id' => 'auto-1',
+        'action' => 'Auto Admite Demanda',
+        'action_text' => 'Auto Admite Demanda',
+        'cons_action' => 12,
+    ]);
+
+    $result = app(GroupProcessActionsService::class)
+        ->handle(collect([$adminAction, $desfijacion, $auto]))
+        ->keyBy('process_action_id');
+
+    expect($result['auto-1'])->not->toHaveKey('fijacion_action_id')
+        ->and($result['admin-1'])->not->toHaveKey('notified_action_id')
+        ->and($result['desfij-1'])->not->toHaveKey('notified_action_id');
+});
+
+it('tags linked_action_type as sentencia and fijacion_type as edicto or estado in consolidado rows', function (): void {
+    $edicto = groupProcessActionsPairingRow([
+        'process_action_id' => 'ed-1',
+        'process_number' => '76001310501520210030501',
+        'action' => 'Notificación por Edicto',
+        'action_text' => 'Notificación por Edicto',
+        'cons_action' => 30,
+        'registration_date_iso' => '2026-12-09',
+    ]);
+    $sentenciaEdicto = groupProcessActionsPairingRow([
+        'process_action_id' => 'sent-1',
+        'process_number' => '76001310501520210030501',
+        'action' => 'Sentencia 2da. instancia confirmada',
+        'action_text' => 'Sentencia 2da. instancia confirmada',
+        'cons_action' => 29,
+        'registration_date_iso' => '2026-12-09',
+    ]);
+
+    $estado = groupProcessActionsPairingRow([
+        'process_action_id' => 'est-1',
+        'process_number' => '76001311000620220041301',
+        'action' => 'Fijacion Estado',
+        'action_text' => 'Fijacion Estado',
+        'cons_action' => 45,
+        'registration_date_iso' => '2026-12-16',
+    ]);
+    $sentenciaEstado = groupProcessActionsPairingRow([
+        'process_action_id' => 'sent-2',
+        'process_number' => '76001311000620220041301',
+        'action' => 'Sentencia',
+        'action_text' => 'Sentencia',
+        'cons_action' => 44,
+        'registration_date_iso' => '2026-12-16',
+    ]);
+
+    $rows = app(GroupProcessActionsService::class)
+        ->handleForConsolidado(collect([$edicto, $sentenciaEdicto, $estado, $sentenciaEstado]))
+        ->keyBy('process_number');
+
+    expect($rows['76001310501520210030501']['linked_action_type'])->toBe('sentencia')
+        ->and($rows['76001310501520210030501']['fijacion_type'])->toBe('edicto')
+        ->and($rows['76001311000620220041301']['linked_action_type'])->toBe('sentencia')
+        ->and($rows['76001311000620220041301']['fijacion_type'])->toBe('estado');
+});
+
+it('keeps Auto mentioning sentencia as auto type and pairs Termina proceso por transacción', function (): void {
+    expect(GroupProcessActionsService::resolveLinkedDecisionType('Auto concede apelación sentencia'))->toBe('auto')
+        ->and(GroupProcessActionsService::resolveLinkedDecisionType('Auto admite apelación de Sentencia'))->toBe('auto')
+        ->and(GroupProcessActionsService::resolveLinkedDecisionType('Sentencia de Primera Instancia'))->toBe('sentencia')
+        ->and(GroupProcessActionsService::resolveLinkedDecisionType('Fallo de tutela'))->toBe('sentencia');
+
+    $fijacion = groupProcessActionsPairingRow([
+        'process_action_id' => 'fij-tx',
+        'action' => 'Fijacion estado',
+        'action_text' => 'Fijacion estado',
+        'cons_action' => 12,
+    ]);
+    $decision = groupProcessActionsPairingRow([
+        'process_action_id' => 'dec-tx',
+        'action' => 'Termina proceso por transacción',
+        'action_text' => 'Termina proceso por transacción',
+        'cons_action' => 11,
+    ]);
+
+    $rows = app(GroupProcessActionsService::class)->handleForConsolidado(collect([$fijacion, $decision]));
+
+    expect($rows)->toHaveCount(1)
+        ->and($rows->first()['is_merged'])->toBeTrue()
+        ->and($rows->first()['linked_action_type'])->toBe('auto')
+        ->and($rows->first()['fijacion_type'])->toBe('estado')
+        ->and($rows->first()['linked_action_text'])->toBe('Termina proceso por transacción');
+});

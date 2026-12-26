@@ -12,6 +12,9 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
+use Src\Domain\Shared\Enums\BlindIndexType;
+use Src\Domain\Shared\Traits\HasBinaryUuid;
+use Src\Domain\Shared\Traits\HasBlindIndexes;
 use Src\Domain\Shared\Traits\Uuid;
 use Src\Domain\User\Enums\UserStatus;
 use Src\Domain\User\QueryBuilders\UserQueryBuilder;
@@ -42,6 +45,8 @@ use Src\Domain\User\QueryBuilders\UserQueryBuilder;
 class User extends Authenticatable
 {
     use HasApiTokens;
+    use HasBinaryUuid;
+    use HasBlindIndexes;
     use HasFactory;
     use HasRoles;
     use Notifiable;
@@ -83,7 +88,18 @@ class User extends Authenticatable
         'password',
         'remember_token',
         'google_2fa_secret',
+        'email_hash',
     ];
+
+    /**
+     * @return array<string, BlindIndexType>
+     */
+    public function blindIndexes(): array
+    {
+        return [
+            'email' => BlindIndexType::EMAIL,
+        ];
+    }
 
     /**
      * Create a new factory instance for the model.
@@ -109,6 +125,10 @@ class User extends Authenticatable
     protected function casts(): array
     {
         return [
+            'email' => 'encrypted',
+            'phone' => 'encrypted',
+            'address' => 'encrypted',
+            'google_2fa_secret' => 'encrypted',
             'state' => UserStatus::class,
             'email_verified_at' => 'datetime',
             'password' => 'hashed',

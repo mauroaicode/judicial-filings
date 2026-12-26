@@ -7,6 +7,7 @@ namespace Src\Application\Shared\Services\Notification;
 use Illuminate\Validation\ValidationException;
 use Src\Domain\Notification\Enums\NotificationChannelType;
 use Src\Domain\Notification\Models\OrganizationNotificationChannel;
+use Src\Domain\Shared\Support\BlindIndex;
 
 /**
  * Normalizes and checks a destination before it is stored on a channel.
@@ -55,7 +56,7 @@ readonly class OrganizationNotificationChannelValueService
         $query = OrganizationNotificationChannel::query()
             ->where('organization_id', $organizationId)
             ->where('channel_type', $channelType)
-            ->where('channel_value', $channelValue);
+            ->where('channel_value_hash', BlindIndex::channelValue($channelValue));
 
         if ($ignoreId !== null) {
             $query->where('id', '!=', $ignoreId);

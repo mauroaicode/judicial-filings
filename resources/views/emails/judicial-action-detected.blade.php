@@ -94,12 +94,15 @@
         <div
             style="background-color: #FFFFFF; border: 1px solid #E5E7EB; border-left: 4px solid #4B2A7D; padding: 20px; border-radius: 0 8px 8px 0; font-size: 15px; color: #374151; line-height: 1.6;">
             @if($isDocument && ! empty($pairedAction))
+                @php
+                    $isSentencia = ($pairedAction['auto_type'] ?? \Src\Domain\Process\Services\GroupProcessActionsService::resolveLinkedDecisionType($pairedAction['auto'] ?? null)) === 'sentencia';
+                @endphp
                 <div style="margin-bottom: 10px;">
                     <span style="background-color: #F3E8FF; color: #6B21A8; font-size: 10px; padding: 3px 6px; border-radius: 4px; font-weight: 800; text-transform: uppercase;">{{ __('process.consolidated_notifications_fijacion') }}</span>
                     <div style="margin-top: 6px;">{{ $pairedAction['fijacion'] }}</div>
                 </div>
                 <div>
-                    <span style="background-color: #FFF7ED; color: #C2410C; font-size: 10px; padding: 3px 6px; border-radius: 4px; font-weight: 800; text-transform: uppercase;">{{ __('process.consolidated_notifications_auto') }}</span>
+                    <span style="background-color: {{ $isSentencia ? '#E0F2FE' : '#FFF7ED' }}; color: {{ $isSentencia ? '#0369A1' : '#C2410C' }}; font-size: 10px; padding: 3px 6px; border-radius: 4px; font-weight: 800; text-transform: uppercase;">{{ $isSentencia ? __('process.consolidated_notifications_sentencia') : __('process.consolidated_notifications_auto') }}</span>
                     <div style="margin-top: 6px; font-weight: 600;">{{ $pairedAction['auto'] }}</div>
                 </div>
             @elseif($isDocument)

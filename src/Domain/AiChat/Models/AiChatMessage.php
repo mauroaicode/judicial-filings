@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Src\Domain\Shared\Traits\HasBinaryUuid;
 use Src\Domain\Shared\Traits\Uuid;
 
 /**
@@ -25,6 +26,7 @@ use Src\Domain\Shared\Traits\Uuid;
  */
 class AiChatMessage extends Model
 {
+    use HasBinaryUuid;
     use HasFactory;
     use Uuid;
 
@@ -46,6 +48,7 @@ class AiChatMessage extends Model
     protected function casts(): array
     {
         return [
+            'content' => 'encrypted',
             'metadata' => 'array',
         ];
     }

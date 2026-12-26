@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace Src\Domain\Task\QueryBuilders;
 
-use Illuminate\Database\Eloquent\Builder;
+use Src\Domain\Shared\QueryBuilders\BaseQueryBuilder;
 use Src\Domain\Task\Enums\TaskStatus;
 use Src\Domain\Task\Enums\TaskType;
 use Src\Domain\Task\Models\Task;
 
 /**
- * @extends Builder<Task>
+ * @extends BaseQueryBuilder<Task>
  */
-class TaskQueryBuilder extends Builder
+class TaskQueryBuilder extends BaseQueryBuilder
 {
     public function whereOrganization(string $organizationId): self
     {

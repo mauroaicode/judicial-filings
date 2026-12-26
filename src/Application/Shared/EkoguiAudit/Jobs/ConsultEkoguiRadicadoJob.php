@@ -109,11 +109,11 @@ class ConsultEkoguiRadicadoJob implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        $storage = app(EkoguiAuditStorage::class);
+        $storage = resolve(EkoguiAuditStorage::class);
         $existing = $storage->readResult($this->runId, $this->radicado);
 
         if ($existing === null || ($existing['status'] ?? null) === EkoguiRadicadoConsultService::STATUS_FAILED) {
-            $reason = $exception !== null
+            $reason = $exception instanceof \Throwable
                 ? 'Fallo definitivo del job: '.$exception->getMessage()
                 : 'Fallo definitivo del job sin detalle de excepción';
 

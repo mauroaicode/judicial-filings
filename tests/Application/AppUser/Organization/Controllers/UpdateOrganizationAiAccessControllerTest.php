@@ -6,6 +6,7 @@ namespace Tests\Application\AppUser\Organization\Controllers;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Ramsey\Uuid\Uuid as RamseyUuid;
 use Src\Domain\AppUser\Models\AppUser;
 use Tests\TestCase;
 
@@ -25,6 +26,7 @@ class UpdateOrganizationAiAccessControllerTest extends TestCase
 
         DB::table('organizations')->insert([
             'id' => $this->organizationId,
+            'uuid' => RamseyUuid::fromString($this->organizationId)->getBytes(),
             'name' => 'Test Organization',
             'slug' => 'test-organization-'.Str::random(5),
             'type' => 'juridical',

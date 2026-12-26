@@ -117,6 +117,66 @@ readonly class JudicialSyncDiscordNotificationService
     }
 
     /**
+     * Mirror of {@see notifyBatchFinished()} for runs executed by the Go Sync Engine.
+     *
+     * @param  array<string, mixed>  $summary
+     */
+    public function notifyGoRunFinished(JudicialSyncRun $run, array $summary = []): void
+    {
+        if (! $this->discordChannel->canSend(DiscordNotificationChannelService::CHANNEL_LOG_SYNC_DAILY)) {
+            $this->notifyStaleReplicationIfNeeded($run);
+
+            return;
+        }
+
+        $total = (int) ($summary['total'] ?? $run->processes_queued);
+        $failed = (int) ($summary['failed'] ?? $run->failed_jobs_count ?? 0);
+        $changed = (int) ($summary['changed'] ?? 0);
+        $unchanged = (int) ($summary['unchanged'] ?? 0);
+        $notFound = (int) ($summary['not_found'] ?? 0);
+        $cacheHits = (int) ($summary['cache_hits'] ?? 0);
+        $dedupShared = (int) ($summary['dedup_shared'] ?? 0);
+        $succeeded = max(0, $total - $failed);
+
+        $title = $failed > 0 ? 'Sincronización completada con fallos' : 'Sincronización completada';
+        $color = $failed > 0 ? '#F39C12' : '#27AE60';
+        $summaryLine = $failed > 0
+            ? 'El ciclo en Go Sync Engine terminó; algunos radicados fallaron.'
+            : 'Todos los radicados del ciclo en Go Sync Engine finalizaron correctamente.';
+
+        $embed = [
+            'title' => $title.' (Go Engine)',
+            'description' => $summaryLine."\n\n".'_Informe enviado al cerrar el stream de Go; las cifras son el resultado final._',
+            'color' => $color,
+            'fields' => [
+                $this->field('Fuente', $this->dataSourceLabel($run), true),
+                $this->field('Cronología', $this->timelineBlockForBatchRun($run), false),
+                $this->field('Radicados totales', (string) $total, true),
+                $this->field('Completaron bien', (string) $succeeded, true),
+                $this->field('Fallaron', (string) $failed, true),
+                $this->field(
+                    'Desglose Go Engine',
+                    "Con cambios: **{$changed}** · Sin cambios: **{$unchanged}** · No encontrados: **{$notFound}**\n"
+                    ."Ahorro Evomi (cache/singleflight): **{$cacheHits}** / **{$dedupShared}**",
+                    false
+                ),
+                $this->field('Referencias', $this->technicalRefsBlock($run), false),
+            ],
+            'footer' => [
+                'text' => 'Run '.$run->id.' · '.$run->status->value.' · '.$this->dataSourceSlug($run),
+            ],
+        ];
+
+        $this->discordChannel->send(
+            DiscordNotificationChannelService::CHANNEL_LOG_SYNC_DAILY,
+            '**'.$this->syncTitle($run).'** — '.$title.' (Go Engine)',
+            [$embed]
+        );
+
+        $this->notifyStaleReplicationIfNeeded($run);
+    }
+
+    /**
      * Alerts #sincronizacion-tardia when Rama detail reports replication older than the threshold.
      * Only applies to Rama Judicial batches (SAMAI has no equivalent field).
      */

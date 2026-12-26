@@ -132,4 +132,5 @@ return [
     'whatsapp' => 'WhatsApp',
     'sms' => 'SMS',
     'one_time_password' => 'Código de verificación',
+    'format' => 'Formato',
 ];

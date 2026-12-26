@@ -11,6 +11,8 @@ beforeEach(function (): void {
 });
 
 it('resolves all configured Cali execution courts over the origin radicado desk code', function (string $courtName, string $expectedDeskCode): void {
+    CourtDirectoryEntry::query()->where('desk_code', $expectedDeskCode)->delete();
+
     $process = Process::factory()->create([
         'process_number' => '76001400301520200012300',
         'court' => $courtName,
@@ -48,6 +50,8 @@ it('resolves all configured Cali execution courts over the origin radicado desk 
 ]);
 
 it('falls back to the first 12 digits of process_number when court has no override', function (): void {
+    CourtDirectoryEntry::query()->where('desk_code', '760014003099')->delete();
+
     $process = Process::factory()->create([
         'process_number' => '76001400309920240000100',
         'court' => 'JUZGADO 099 CIVIL MUNICIPAL DE CALI',

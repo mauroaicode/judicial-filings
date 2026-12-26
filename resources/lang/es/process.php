@@ -152,6 +152,7 @@ return [
     'consolidated_notifications_action' => 'Actuación',
     'consolidated_notifications_fijacion' => 'Fijación',
     'consolidated_notifications_auto' => 'Auto',
+    'consolidated_notifications_sentencia' => 'Sentencia',
     'consolidated_notifications_annotation' => 'Anotación',
     'consolidated_notifications_term' => 'Plazo',
     'consolidated_notifications_keywords' => 'Palabras clave: :keywords',

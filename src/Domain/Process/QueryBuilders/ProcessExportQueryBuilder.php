@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace Src\Domain\Process\QueryBuilders;
 
 use Illuminate\Contracts\Database\Query\Builder as QueryContract;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Date;
 use Src\Domain\Process\Models\ProcessExport;
+use Src\Domain\Shared\QueryBuilders\BaseQueryBuilder;
 
 /**
- * @extends Builder<ProcessExport>
+ * @extends BaseQueryBuilder<ProcessExport>
  */
-class ProcessExportQueryBuilder extends Builder
+class ProcessExportQueryBuilder extends BaseQueryBuilder
 {
     /**
      * @return $this

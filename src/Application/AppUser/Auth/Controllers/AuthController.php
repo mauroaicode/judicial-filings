@@ -28,7 +28,7 @@ class AuthController
      */
     public function login(LoginData $data, Request $request, AppUserActivityRecorder $recorder): JsonResponse
     {
-        $appUser = AppUser::query()->where('identification', $data->identification)->first();
+        $appUser = AppUser::query()->withIdentification($data->identification)->first();
 
         $token = $appUser->createToken($appUser->identification)->plainTextToken;
 

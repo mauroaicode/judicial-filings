@@ -11,6 +11,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Src\Domain\Process\QueryBuilders\ProcessSubjectQueryBuilder;
+use Src\Domain\Process\Support\ProcessSubjectSearchTokenIndexer;
+use Src\Domain\Shared\Enums\BlindIndexType;
+use Src\Domain\Shared\Traits\HasBinaryUuid;
+use Src\Domain\Shared\Traits\HasBlindIndexes;
 use Src\Domain\Shared\Traits\Uuid;
 
 /**
@@ -33,6 +37,8 @@ use Src\Domain\Shared\Traits\Uuid;
  */
 class ProcessSubject extends Model
 {
+    use HasBinaryUuid;
+    use HasBlindIndexes;
     use HasFactory;
     use Uuid;
 
@@ -58,6 +64,32 @@ class ProcessSubject extends Model
     ];
 
     /**
+     * @var list<string>
+     */
+    protected $hidden = [
+        'identification_hash',
+    ];
+
+    /**
+     * @return array<string, BlindIndexType>
+     */
+    public function blindIndexes(): array
+    {
+        return [
+            'identification' => BlindIndexType::DOCUMENT,
+        ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(static function (self $subject): void {
+            if ($subject->wasRecentlyCreated || $subject->wasChanged('name_or_business_name')) {
+                ProcessSubjectSearchTokenIndexer::sync($subject->id, $subject->name_or_business_name);
+            }
+        });
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -65,6 +97,8 @@ class ProcessSubject extends Model
     protected function casts(): array
     {
         return [
+            'identification' => 'encrypted',
+            'name_or_business_name' => 'encrypted',
             'is_cited' => 'boolean',
             'subject_registration_id' => 'integer',
         ];

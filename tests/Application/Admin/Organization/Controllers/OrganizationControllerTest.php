@@ -146,7 +146,7 @@ it('filters organizations by email', function (): void {
     $org = Organization::factory()->create(['name' => 'Org A', 'email' => 'specific.email@example.com']);
 
     $response = $this->actingAs($this->user)
-        ->getJson('/api/admin/organizations?email=specific.email');
+        ->getJson('/api/admin/organizations?email=specific.email@example.com');
 
     $response->assertStatus(200);
     $data = $response->json('data');
@@ -303,7 +303,7 @@ it('creates organization and owner app user and sends notification', function ()
         'is_active' => true,
     ]);
 
-    $org = Organization::query()->where('email', 'carlos.org.test@example.com')->first();
+    $org = Organization::query()->withEmail('carlos.org.test@example.com')->first();
     expect($org)->not->toBeNull();
     expect($org->slug)->toContain('carlos-lopez');
     expect($org->phone)->toContain('+57');
@@ -344,7 +344,7 @@ it('creates juridical organization with contact person', function (): void {
 
     $response->assertStatus(201);
 
-    $org = Organization::query()->where('email', 'contacto.test@empresaabc.test')->first();
+    $org = Organization::query()->withEmail('contacto.test@empresaabc.test')->first();
     expect($org)->not->toBeNull();
     expect($org->contact_person)->toBe('María García');
     expect($org->is_active)->toBeTrue();
@@ -378,7 +378,7 @@ it('creates organization and returns password when generate_password is true', f
 
     Notification::assertNothingSent();
 
-    $org = Organization::query()->where('email', 'internal@example.com')->first();
+    $org = Organization::query()->withEmail('internal@example.com')->first();
     $owner = $org->appUsers()->wherePivot('is_owner', true)->first();
 
     // Verify password actually works (hashed correctly)

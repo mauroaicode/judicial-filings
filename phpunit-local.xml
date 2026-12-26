@@ -8,6 +8,9 @@
         <testsuite name="Application">
             <directory>./tests/Application</directory>
         </testsuite>
+        <testsuite name="Security">
+            <directory>./tests/Domain/Shared</directory>
+        </testsuite>
         <testsuite name="Architecture">
             <directory>./tests/Architecture</directory>
         </testsuite>
@@ -38,5 +41,8 @@
         <env name="MEDIA_DISK" value="public"/>
         <env name="GOOGLE_REDIRECT_URL" value="topmind://login/google"/>
         <env name="APPLE_REDIRECT_URL" value="topmind://login/apple"/>
+        <env name="JUDICIAL_SYNC_ENGINE" value="horizon"/>
+        <env name="BLIND_INDEX_KEY" value="base64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="/>
+        <env name="API_CLIENT_KEY" value=""/>
     </php>
 </phpunit>

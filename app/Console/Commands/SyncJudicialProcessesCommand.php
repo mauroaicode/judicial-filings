@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Log;
 use Src\Application\Shared\Jobs\DispatchOrganizationDigestsJob;
 use Src\Application\Shared\Jobs\SyncProcessJob;
+use Src\Application\Shared\Services\Process\GoSync\GoSyncEngineRouter;
+use Src\Application\Shared\Services\Process\GoSync\GoSyncStreamDispatcher;
 use Src\Domain\JudicialSync\Enums\JudicialSyncDataSource;
 use Src\Domain\JudicialSync\Models\JudicialSyncRun;
 use Src\Domain\Process\Models\Process;
@@ -36,8 +38,10 @@ class SyncJudicialProcessesCommand extends Command
         parent::__construct();
     }
 
-    public function handle(): int
-    {
+    public function handle(
+        GoSyncEngineRouter $router,
+        GoSyncStreamDispatcher $goDispatcher,
+    ): int {
         $channel = config('judicial-sync.log_channel', 'judicial_sync_notifications');
         $filingOption = $this->option('radicado');
         $filingFilter = ($filingOption !== null && $filingOption !== '') ? $filingOption : null;
@@ -46,6 +50,7 @@ class SyncJudicialProcessesCommand extends Command
 
         Log::channel($channel)->info('SyncJudicialProcessesCommand started', [
             'run_id' => $run->id,
+            'engine' => $router->engine(),
             'data_source' => JudicialSyncDataSource::JudicialBranch->value,
             'radicado_filter' => $filingFilter,
         ]);
@@ -65,13 +70,29 @@ class SyncJudicialProcessesCommand extends Command
             return self::SUCCESS;
         }
 
-        $this->info("Found {$total} radicados to sync.");
+        $this->info("Found {$total} radicados to sync (engine: {$router->engine()}).");
 
-        $bar = $this->output->createProgressBar($total);
+        $partition = $router->partition($processNumbers);
+        $goNumbers = $partition['go'];
+        $horizonNumbers = $partition['horizon'];
+
+        // 100% Go Sync Engine path (JUDICIAL_SYNC_ENGINE=go)
+        if ($goNumbers !== [] && $horizonNumbers === []) {
+            return $this->dispatchViaGoEngine($run, $goNumbers, $goDispatcher, $channel);
+        }
+
+        // Hybrid Canary path (JUDICIAL_SYNC_ENGINE=canary): route canary slice to Go in its own tracked run
+        // while keeping the main run on Horizon intact.
+        if ($goNumbers !== []) {
+            $canaryRun = JudicialSyncRun::startRun($filingFilter, JudicialSyncDataSource::JudicialBranch);
+            $this->dispatchViaGoEngine($canaryRun, $goNumbers, $goDispatcher, $channel);
+        }
+
+        $bar = $this->output->createProgressBar(count($horizonNumbers));
         $bar->start();
 
         $jobs = [];
-        foreach ($processNumbers as $processNumber) {
+        foreach ($horizonNumbers as $processNumber) {
             $jobs[] = new SyncProcessJob((string) $processNumber);
             $bar->advance();
         }
@@ -136,5 +157,39 @@ class SyncJudicialProcessesCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * @param  list<string>  $processNumbers
+     */
+    private function dispatchViaGoEngine(
+        JudicialSyncRun $run,
+        array $processNumbers,
+        GoSyncStreamDispatcher $goDispatcher,
+        string $channel,
+    ): int {
+        try {
+            $result = $goDispatcher->dispatch($run, $processNumbers);
+            $run->markGoEngineQueued($result['dispatched']);
+
+            Log::channel($channel)->info('SyncJudicialProcessesCommand: Dispatched via Go Sync Engine', [
+                'run_id' => $run->id,
+                'jobs_count' => $result['dispatched'],
+                'stream' => $result['stream'],
+            ]);
+
+            $this->info("Dispatched {$result['dispatched']} sync requests to Go Sync Engine ({$result['stream']}).");
+
+            return self::SUCCESS;
+        } catch (\Throwable $e) {
+            $run->markDispatchFailed($e->getMessage());
+            $this->error('Failed to dispatch to Go Sync Engine: '.$e->getMessage());
+            Log::channel($channel)->error('SyncJudicialProcessesCommand: Go Sync Engine dispatch failed', [
+                'run_id' => $run->id,
+                'message' => $e->getMessage(),
+            ]);
+
+            return self::FAILURE;
+        }
     }
 }

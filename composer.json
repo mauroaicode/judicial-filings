@@ -88,11 +88,19 @@
             "@composer pest-tests"
         ],
         "pint": "vendor/bin/pint",
+        "context:sync": [
+            "Composer\\Config::disableProcessTimeout",
+            "bash scripts/update-ai-context.sh"
+        ],
+        "context:sync-all": [
+            "Composer\\Config::disableProcessTimeout",
+            "bash scripts/update-ai-context.sh --all"
+        ],
         "pest-tests-coverage": "vendor/bin/pest",
         "pest-tests-type-coverage": "vendor/bin/pest",
         "pest-tests": [
             "Composer\\Config::disableProcessTimeout",
-            "php -d xdebug.mode=off vendor/bin/pest"
+            "php -d xdebug.mode=off -d memory_limit=1G vendor/bin/pest"
         ]
     },
     "extra": {

@@ -6,6 +6,7 @@ namespace Src\Application\Admin\JudicialSync\Services;
 
 use Illuminate\Database\Eloquent\Builder;
 use Src\Application\Admin\JudicialSync\Resources\JudicialSyncLiveSourceResource;
+use Src\Application\Shared\Services\Process\GoSync\GoSyncStreamDispatcher;
 use Src\Domain\JudicialSync\Enums\JudicialSyncDataSource;
 use Src\Domain\JudicialSync\Enums\JudicialSyncRunStatus;
 use Src\Domain\JudicialSync\Models\JudicialSyncRun;
@@ -13,6 +14,10 @@ use Src\Domain\JudicialSync\QueryBuilders\JudicialSyncRunQueryBuilder;
 
 readonly class AdminJudicialSyncLiveStatusService
 {
+    public function __construct(
+        private GoSyncStreamDispatcher $goSyncStreamDispatcher,
+    ) {}
+
     /**
      * Snapshot of live sync status per known data source (Rama, SAMAI, TYBA…).
      *
@@ -26,7 +31,9 @@ readonly class AdminJudicialSyncLiveStatusService
         );
 
         $organizationRuns = array_map(
-            JudicialSyncLiveSourceResource::fromActiveRun(...),
+            fn (JudicialSyncRun $run): JudicialSyncLiveSourceResource => JudicialSyncLiveSourceResource::fromActiveRun(
+                $this->hydrateGoRunProgress($run),
+            ),
             $this->activeOrganizationRuns(),
         );
 
@@ -41,7 +48,24 @@ readonly class AdminJudicialSyncLiveStatusService
             return JudicialSyncLiveSourceResource::idle($source);
         }
 
-        return JudicialSyncLiveSourceResource::fromActiveRun($activeRun);
+        return JudicialSyncLiveSourceResource::fromActiveRun($this->hydrateGoRunProgress($activeRun));
+    }
+
+    private function hydrateGoRunProgress(JudicialSyncRun $run): JudicialSyncRun
+    {
+        if (! is_string($run->laravel_batch_id) || ! str_starts_with($run->laravel_batch_id, 'go:')) {
+            return $run;
+        }
+
+        $progress = $this->goSyncStreamDispatcher->readRunProgress($run->id);
+        if ($progress === null) {
+            return $run;
+        }
+
+        $run->setAttribute('queue_pending_jobs', $progress['pending']);
+        $run->setAttribute('queue_failed_jobs', $progress['failed']);
+
+        return $run;
     }
 
     private function latestGlobalActiveRun(JudicialSyncDataSource $source): ?JudicialSyncRun

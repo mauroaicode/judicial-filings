@@ -925,6 +925,329 @@ class ProcessSyncService
     }
 
     /**
+     * Ingests a pre-fetched Judicial Branch snapshot produced by the Go Sync Engine.
+     * Applies 100% of Laravel business rules (double instance, privacy transition + SAMAI migration,
+     * CONSULTA/APELACIÓN alerts, semaphore reset, timeline, subject propagation, replication staleness)
+     * with ZERO outbound HTTP calls to Rama Judicial.
+     *
+     * @param  array<int, array<string, mixed>>  $apiProcesos
+     * @param  array<int, array<string, mixed>>  $instanceBundles
+     */
+    public function ingestGoSnapshot(
+        string $processNumber,
+        array $apiProcesos,
+        array $instanceBundles,
+        bool $notify = true,
+    ): void {
+        $channel = config('judicial-sync.log_channel', 'judicial_sync_notifications');
+
+        /** @var array<int, array<string, mixed>> $bundlesByJudicialId */
+        $bundlesByJudicialId = [];
+        foreach ($instanceBundles as $bundle) {
+            $jid = (int) ($bundle['judicial_id'] ?? 0);
+            if ($jid > 0) {
+                $bundlesByJudicialId[$jid] = $bundle;
+            }
+        }
+
+        $lock = Cache::lock('judicial-sync:radicado:'.$processNumber, 300);
+
+        $lock->block(120, function () use ($processNumber, $apiProcesos, $bundlesByJudicialId, $notify, $channel): void {
+            $created = 0;
+            $privateFlipDetected = false;
+
+            foreach ($apiProcesos as $apiProceso) {
+                $apiProcessId = (int) ($apiProceso['idProceso'] ?? 0);
+                if ($apiProcessId === 0) {
+                    continue;
+                }
+
+                $bundle = $bundlesByJudicialId[$apiProcessId] ?? [];
+                $detailData = is_array($bundle['detail'] ?? null) ? $bundle['detail'] : [];
+
+                $process = Process::query()->where('process_id', $apiProcessId)->first();
+
+                if ($process === null) {
+                    $placeholder = $this->findJudicialBranchPlaceholder((string) ($apiProceso['llaveProceso'] ?? $processNumber));
+
+                    if ($placeholder instanceof Process) {
+                        $this->applyGoPlaceholderClaim($placeholder, $apiProceso, $detailData);
+                        $process = $placeholder->fresh() ?? $placeholder;
+                    } else {
+                        $process = $this->createProcessFromGoSnapshot($apiProceso, $detailData);
+                        if ($this->shouldLinkOrganizationsToDiscoveredProcess($process)) {
+                            $this->linkOrganizationsToNewProcess($process);
+                        }
+
+                        $created++;
+                    }
+                } else {
+                    if ($detailData !== []) {
+                        $this->staleReplicationDetector->evaluateDetailPayload(
+                            $processNumber,
+                            $detailData,
+                            (string) ($apiProceso['despacho'] ?? $process->court ?? ''),
+                        );
+                    }
+
+                    $privateFlipDetected = $this->applyExistingProcessMetadataUpdate($process, $apiProceso) || $privateFlipDetected;
+                }
+            }
+
+            if ($privateFlipDetected) {
+                dispatch(new \Src\Application\Shared\Jobs\MigratePrivateProcessSourceJob($processNumber))
+                    ->delay(now()->addSeconds(30));
+
+                $this->notifyPrivacyTransition($processNumber);
+            }
+
+            $allForRadicado = Process::query()->where('process_number', $processNumber)->get();
+            if ($allForRadicado->count() > 1) {
+                Process::query()->where('process_number', $processNumber)->update(['has_multiple_instances' => true]);
+                if ($created > 0) {
+                    $this->createMultipleInstancesNotifications($allForRadicado);
+                }
+            }
+
+            $activeProcesses = Process::query()
+                ->where('process_number', $processNumber)
+                ->where('is_manual_sync', false)
+                ->whereNotNull('process_id')
+                ->whereHas(
+                    'organizations',
+                    fn (Builder $q) => $q
+                        ->where('organizations.is_active', true)
+                        ->where('organizations.is_process_tracking_enabled', true)
+                        ->where('organization_processes.is_active', true)
+                )
+                ->whereHas('processDataSource', fn (Builder $q) => $q->where('slug', ProcessDataSourceSlug::JudicialBranch->value))
+                ->get();
+
+            if ($activeProcesses->isEmpty()) {
+                return;
+            }
+
+            $radicadoNotifyFromDate = $this->resolveRadicadoNotifyFromDate($processNumber);
+
+            foreach ($activeProcesses as $process) {
+                $apiProcessId = (int) $process->process_id;
+                $bundle = $bundlesByJudicialId[$apiProcessId] ?? null;
+
+                if ($bundle === null) {
+                    continue;
+                }
+
+                if (ProcessPhantomInstanceHelper::isLikelyPhantomDuplicate($process, $activeProcesses)) {
+                    continue;
+                }
+
+                $hadActionsBefore = $process->actions()->exists();
+                $notifyFromDate = $hadActionsBefore ? null : $radicadoNotifyFromDate;
+
+                $apiActuaciones = is_array($bundle['actuaciones'] ?? null) ? $bundle['actuaciones'] : [];
+                if ($apiActuaciones !== []) {
+                    $this->syncActuaciones(
+                        $process,
+                        $apiActuaciones,
+                        $notify,
+                        $notifyFromDate,
+                    );
+                }
+
+                $apiSujetos = is_array($bundle['sujetos'] ?? null) ? $bundle['sujetos'] : [];
+                if ($apiSujetos !== [] && ! $process->subjects()->exists()) {
+                    $this->syncSujetos($process, $apiSujetos);
+                }
+            }
+
+            $this->propagateSubjectsAcrossInstances($activeProcesses);
+
+            Log::channel($channel)->info('ProcessSyncService: ingested Go Engine snapshot', [
+                'process_number' => $processNumber,
+                'instances_processed' => $activeProcesses->count(),
+            ]);
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $apiProceso
+     * @param  array<string, mixed>  $detailData
+     */
+    private function applyGoPlaceholderClaim(Process $placeholder, array $apiProceso, array $detailData): void
+    {
+        $apiProcessId = (int) ($apiProceso['idProceso'] ?? 0);
+        if ($apiProcessId === 0) {
+            return;
+        }
+
+        $lastActivity = $this->parseDate($apiProceso['fechaUltimaActuacion'] ?? null);
+        $updateData = [
+            'process_id' => $apiProcessId,
+            'is_private' => (bool) ($apiProceso['esPrivado'] ?? false),
+            'last_api_update' => now(),
+            'is_manual_sync' => false,
+        ];
+
+        foreach (['despacho' => 'court', 'ponente' => 'speaker', 'departamento' => 'department'] as $apiKey => $col) {
+            $val = trim((string) ($apiProceso[$apiKey] ?? ''));
+            if ($val !== '') {
+                $updateData[$col] = $val;
+            }
+        }
+
+        if ($lastActivity !== null) {
+            $updateData['last_activity_date'] = $lastActivity;
+        }
+
+        if ($detailData !== []) {
+            if (isset($detailData['tipoProceso'])) {
+                $updateData['process_type'] = (string) $detailData['tipoProceso'];
+            }
+
+            if (isset($detailData['claseProceso'])) {
+                $updateData['process_class'] = (string) $detailData['claseProceso'];
+            }
+
+            if (isset($detailData['subclaseProceso'])) {
+                $updateData['subclass_process'] = (string) $detailData['subclaseProceso'];
+            }
+
+            if (isset($detailData['ubicacion'])) {
+                $updateData['location'] = (string) $detailData['ubicacion'];
+            }
+
+            if (array_key_exists('sujetosProcesales', $detailData)) {
+                $updateData['litigants'] = $detailData['sujetosProcesales'];
+            }
+
+            if (array_key_exists('esPrivado', $detailData)) {
+                $updateData['is_private'] = (bool) $detailData['esPrivado'];
+            }
+        }
+
+        $placeholder->update($updateData);
+    }
+
+    /**
+     * @param  array<string, mixed>  $apiProceso
+     * @param  array<string, mixed>  $detailData
+     */
+    private function createProcessFromGoSnapshot(array $apiProceso, array $detailData): Process
+    {
+        $apiProcessId = (int) ($apiProceso['idProceso'] ?? 0);
+        $processNumber = (string) ($detailData['llaveProceso'] ?? $apiProceso['llaveProceso'] ?? '');
+        $court = (string) ($detailData['despacho'] ?? $apiProceso['despacho'] ?? 'N/A');
+
+        if ($detailData !== []) {
+            $this->staleReplicationDetector->evaluateDetailPayload($processNumber, $detailData, $court);
+        }
+
+        return Process::query()->create([
+            'process_id' => $apiProcessId,
+            'process_number' => $processNumber,
+            'court' => $court,
+            'speaker' => (string) ($detailData['ponente'] ?? $apiProceso['ponente'] ?? null),
+            'department' => (string) ($detailData['departamento'] ?? $apiProceso['departamento'] ?? 'N/A'),
+            'process_type' => (string) ($detailData['tipoProceso'] ?? 'N/A'),
+            'process_class' => (string) ($detailData['claseProceso'] ?? 'N/A'),
+            'subclass_process' => isset($detailData['subclaseProceso']) ? (string) $detailData['subclaseProceso'] : null,
+            'litigants' => $detailData['sujetosProcesales'] ?? $apiProceso['sujetosProcesales'] ?? null,
+            'process_date' => $this->parseDate($detailData['fechaProceso'] ?? $apiProceso['fechaProceso'] ?? null) ?? now()->format('Y-m-d'),
+            'last_activity_date' => $this->parseDate($detailData['fechaUltimaActuacion'] ?? $apiProceso['fechaUltimaActuacion'] ?? null),
+            'location' => isset($detailData['ubicacion']) ? (string) $detailData['ubicacion'] : null,
+            'filing_content' => isset($detailData['contenidoRadicacion']) ? (string) $detailData['contenidoRadicacion'] : null,
+            'is_private' => (bool) ($detailData['esPrivado'] ?? $apiProceso['esPrivado'] ?? false),
+            'has_multiple_instances' => false,
+            'last_api_update' => now(),
+            ...$this->judicialBranchProcessIdentifiers(),
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $apiProceso
+     */
+    private function applyExistingProcessMetadataUpdate(Process $process, array $apiProceso): bool
+    {
+        $lastActivity = $this->parseDate($apiProceso['fechaUltimaActuacion'] ?? null);
+        $updateData = ['last_api_update' => now()];
+
+        if ($lastActivity && ($process->last_activity_date === null || $lastActivity > $process->last_activity_date->format('Y-m-d'))) {
+            $updateData['last_activity_date'] = $lastActivity;
+        }
+
+        $apiLitigants = trim((string) ($apiProceso['sujetosProcesales'] ?? ''));
+        if ($apiLitigants !== '' && ! ProcessPhantomInstanceHelper::hasMeaningfulLitigants($process->litigants)) {
+            $updateData['litigants'] = $apiLitigants;
+        }
+
+        $apiCourt = trim((string) ($apiProceso['despacho'] ?? ''));
+        $apiSpeaker = trim((string) ($apiProceso['ponente'] ?? ''));
+        $apiDepartment = trim((string) ($apiProceso['departamento'] ?? ''));
+
+        if ($apiCourt !== '' && $apiCourt !== $process->court) {
+            $updateData['court'] = $apiCourt;
+        }
+
+        if ($apiSpeaker !== '' && $apiSpeaker !== $process->speaker) {
+            $updateData['speaker'] = $apiSpeaker;
+        }
+
+        if ($apiDepartment !== '' && $apiDepartment !== $process->department) {
+            $updateData['department'] = $apiDepartment;
+        }
+
+        $isNowPrivate = (bool) ($apiProceso['esPrivado'] ?? false);
+        $privacyOccurredAt = null;
+        $privateFlipDetected = false;
+
+        if ($isNowPrivate && ! $process->is_private) {
+            $privacyOccurredAt = now();
+            $updateData['is_private'] = true;
+            $updateData['became_private_at'] = $privacyOccurredAt;
+            $privateFlipDetected = true;
+        } elseif (! $isNowPrivate && $process->is_private) {
+            $updateData['is_private'] = false;
+        }
+
+        $previousSpeaker = $process->speaker;
+        $speakerChanged = array_key_exists('speaker', $updateData);
+
+        DB::transaction(function () use ($process, $updateData, $privacyOccurredAt, $previousSpeaker, $speakerChanged): void {
+            $process->update($updateData);
+
+            if ($speakerChanged) {
+                $this->recordSpeakerChangedTimelineEventService->handle(
+                    $process,
+                    filled($previousSpeaker) ? (string) $previousSpeaker : null,
+                    $updateData['speaker'],
+                    ProcessTimelineEventSource::JUDICIAL_BRANCH,
+                );
+            }
+
+            if ($privacyOccurredAt === null) {
+                return;
+            }
+
+            $this->timelineRecorder->handle($process, new RecordProcessTimelineEventData(
+                eventType: ProcessTimelineEventType::PROCESS_BECAME_PRIVATE,
+                source: ProcessTimelineEventSource::JUDICIAL_BRANCH,
+                idempotencyKey: "privacy:{$process->id}:{$privacyOccurredAt->format('U.u')}",
+                payload: [
+                    'from' => ['is_private' => false],
+                    'to' => ['is_private' => true],
+                    'reason' => 'judicial_branch_api_reported_private',
+                ],
+                subjectType: 'process',
+                subjectId: $process->id,
+                actorType: 'job',
+                occurredAt: $privacyOccurredAt,
+            ));
+        });
+
+        return $privateFlipDetected;
+    }
+
+    /**
      * Sync actuaciones and sujetos for all process instances of a radicado with one API call.
      * Only processes that are active in at least one organization are synced.
      */

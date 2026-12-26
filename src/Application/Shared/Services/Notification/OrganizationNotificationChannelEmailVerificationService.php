@@ -13,6 +13,7 @@ use Src\Application\Shared\Mail\OrganizationNotificationChannelEmailVerification
 use Src\Domain\Notification\Enums\NotificationChannelType;
 use Src\Domain\Notification\Models\OrganizationNotificationChannel;
 use Src\Domain\Notification\Models\ValidatedNotificationEmail;
+use Src\Domain\Shared\Support\BlindIndex;
 use Throwable;
 
 /**
@@ -67,7 +68,7 @@ readonly class OrganizationNotificationChannelEmailVerificationService
 
         OrganizationNotificationChannel::query()
             ->where('channel_type', NotificationChannelType::Email->value)
-            ->whereRaw('LOWER(channel_value) = ?', [$email])
+            ->where('channel_value_hash', BlindIndex::channelValue($email))
             ->whereNull('validated_at')
             ->update(['validated_at' => $validatedAt]);
 

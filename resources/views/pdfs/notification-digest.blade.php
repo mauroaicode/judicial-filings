@@ -189,6 +189,11 @@
             color: #C2410C;
         }
 
+        .badge-sentencia {
+            background: #E0F2FE;
+            color: #0369A1;
+        }
+
         .badge-alert {
             background: #FEE2E2;
             color: #B91C1C;
@@ -410,12 +415,15 @@
                             @endif
 
                             @if(!empty($row['is_merged']))
+                                @php
+                                    $isSentencia = ($row['linked_action_type'] ?? \Src\Domain\Process\Services\GroupProcessActionsService::resolveLinkedDecisionType($row['linked_action_text'] ?? null)) === 'sentencia';
+                                @endphp
                                 <div class="actuacion-block">
                                     <span class="badge badge-fijacion">{{ __('process.consolidated_notifications_fijacion') }}</span>
                                     <span class="actuacion-text">{{ $row['action_text'] ?? '' }}</span>
                                 </div>
                                 <div class="actuacion-block">
-                                    <span class="badge badge-auto">{{ __('process.consolidated_notifications_auto') }}</span>
+                                    <span class="badge {{ $isSentencia ? 'badge-sentencia' : 'badge-auto' }}">{{ $isSentencia ? __('process.consolidated_notifications_sentencia') : __('process.consolidated_notifications_auto') }}</span>
                                     <span class="actuacion-text"><strong>{{ $row['linked_action_text'] ?? '' }}</strong></span>
                                 </div>
                             @else

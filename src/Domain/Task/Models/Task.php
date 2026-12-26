@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Src\Domain\Organization\Models\Organization;
 use Src\Domain\Process\Models\Process;
+use Src\Domain\Shared\Traits\HasBinaryUuid;
 use Src\Domain\Shared\Traits\Uuid;
 use Src\Domain\Task\Enums\TaskStatus;
 use Src\Domain\Task\Enums\TaskType;
@@ -47,6 +48,7 @@ use Src\Domain\Task\QueryBuilders\TaskQueryBuilder;
  */
 class Task extends Model
 {
+    use HasBinaryUuid;
     use HasFactory;
     use SoftDeletes;
     use Uuid;

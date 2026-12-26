@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Src\Application\Shared\Jobs\SyncProcessJob;
 use Src\Application\Shared\Services\Notification\DispatchOrganizationSyncDigest;
+use Src\Application\Shared\Services\Process\GoSync\GoSyncEngineRouter;
+use Src\Application\Shared\Services\Process\GoSync\GoSyncStreamDispatcher;
 use Src\Domain\JudicialSync\Enums\JudicialSyncDataSource;
 use Src\Domain\JudicialSync\Models\JudicialSyncRun;
 use Src\Domain\Organization\Models\Organization;
@@ -31,8 +33,10 @@ class SyncJudicialProcessesForOrganizationCommand extends Command
      */
     protected $description = 'Sync one organization\'s Judicial Branch processes and send only that organization\'s digest';
 
-    public function handle(): int
-    {
+    public function handle(
+        GoSyncEngineRouter $router,
+        GoSyncStreamDispatcher $goDispatcher,
+    ): int {
         $organization = $this->resolveTrackableOrganization();
 
         if (! $organization instanceof Organization) {
@@ -58,6 +62,7 @@ class SyncJudicialProcessesForOrganizationCommand extends Command
 
         Log::channel($channel)->info('SyncJudicialProcessesForOrganizationCommand started', [
             'run_id' => $run->id,
+            'engine' => $router->engine(),
             'organization_id' => $organization->id,
             'data_source' => JudicialSyncDataSource::JudicialBranch->value,
             'radicado_filter' => $radicadoFilter,
@@ -69,6 +74,16 @@ class SyncJudicialProcessesForOrganizationCommand extends Command
 
         if ($processNumbers->isEmpty()) {
             return $this->finishWithoutProcesses($run, $channel);
+        }
+
+        if ($router->engine() === GoSyncEngineRouter::ENGINE_GO) {
+            return $this->dispatchViaGoEngine(
+                $run,
+                $organization->id,
+                $processNumbers->map(static fn (mixed $v): string => (string) $v)->values()->all(),
+                $goDispatcher,
+                $channel,
+            );
         }
 
         return $this->dispatchBatch($run, $organization->id, $processNumbers, $channel);
@@ -206,5 +221,42 @@ class SyncJudicialProcessesForOrganizationCommand extends Command
         }
 
         return $jobs;
+    }
+
+    /**
+     * @param  list<string>  $processNumbers
+     */
+    private function dispatchViaGoEngine(
+        JudicialSyncRun $run,
+        string $organizationId,
+        array $processNumbers,
+        GoSyncStreamDispatcher $goDispatcher,
+        string $channel,
+    ): int {
+        try {
+            $result = $goDispatcher->dispatch($run, $processNumbers, $organizationId, priority: 'high');
+            $run->markGoEngineQueued($result['dispatched']);
+
+            Log::channel($channel)->info('SyncJudicialProcessesForOrganizationCommand: Dispatched via Go Sync Engine', [
+                'run_id' => $run->id,
+                'organization_id' => $organizationId,
+                'jobs_count' => $result['dispatched'],
+                'stream' => $result['stream'],
+            ]);
+
+            $this->info("Dispatched {$result['dispatched']} sync requests to Go Sync Engine.");
+
+            return self::SUCCESS;
+        } catch (\Throwable $e) {
+            $run->markDispatchFailed($e->getMessage());
+            $this->error('Failed to dispatch to Go Sync Engine: '.$e->getMessage());
+            Log::channel($channel)->error('SyncJudicialProcessesForOrganizationCommand: Go Engine dispatch failed', [
+                'run_id' => $run->id,
+                'organization_id' => $organizationId,
+                'message' => $e->getMessage(),
+            ]);
+
+            return self::FAILURE;
+        }
     }
 }

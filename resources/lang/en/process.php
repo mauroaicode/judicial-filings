@@ -149,6 +149,7 @@ return [
     'consolidated_notifications_action' => 'Action',
     'consolidated_notifications_fijacion' => 'Posting',
     'consolidated_notifications_auto' => 'Order',
+    'consolidated_notifications_sentencia' => 'Judgment',
     'consolidated_notifications_annotation' => 'Annotation',
     'consolidated_notifications_term' => 'Term',
     'consolidated_notifications_keywords' => 'Keywords: :keywords',

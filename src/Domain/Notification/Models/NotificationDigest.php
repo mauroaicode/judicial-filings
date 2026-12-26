@@ -13,6 +13,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Src\Domain\Notification\QueryBuilders\NotificationDigestQueryBuilder;
 use Src\Domain\Organization\Models\Organization;
+use Src\Domain\Shared\Traits\HasBinaryUuid;
 use Src\Domain\Shared\Traits\Uuid;
 
 /**
@@ -30,6 +31,7 @@ use Src\Domain\Shared\Traits\Uuid;
  */
 class NotificationDigest extends Model
 {
+    use HasBinaryUuid;
     use HasFactory;
     use Uuid;
 

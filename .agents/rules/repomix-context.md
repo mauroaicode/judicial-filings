@@ -15,3 +15,5 @@ Este repositorio usa **Graphify** y **Repomix** para compartir conocimiento actu
    - `npm run context:update`
 4. **Regla de seguridad**:
    - Nunca desactivar `security.enableSecurityCheck` ni incluir `.env*` o `docs/conexion-servidor-produccion.md` en ningún paquete o grafo.
+5. **Regla transversal de tono y voz (trato de "usted")**:
+   - El sistema va dirigido a **profesionales del derecho**. Todo texto visible para usuarios finales (UI en Web/iOS/Android, notificaciones, correos, validaciones, respuestas de Lexa IA y documentación de copy) debe usar **trato formal de "usted"** y **nunca tutear** (`su/sus/ingrese/confirme`, jamás `tu/tus/ingresa/confirma`). Ver detalles en `.agents/rules/judicial-design.md` y `.agents/rules/judicial-backend.md`.

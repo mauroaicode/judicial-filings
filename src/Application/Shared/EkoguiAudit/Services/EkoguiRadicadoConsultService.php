@@ -71,7 +71,7 @@ class EkoguiRadicadoConsultService
             ];
         }
 
-        if (! $listResponse->isSuccessful || ! is_array($listResponse->data) || $listResponse->data === []) {
+        if (! $listResponse->isSuccessful || $listResponse->data === []) {
             return [
                 'radicado' => $radicado,
                 'status' => self::STATUS_FAILED,
@@ -101,7 +101,7 @@ class EkoguiRadicadoConsultService
 
             if (! $isPrivate && $processId > 0) {
                 $detailResponse = $this->judicialService->fetchDetailProcess($processId);
-                if ($detailResponse->isSuccessful && is_array($detailResponse->data) && $detailResponse->data !== []) {
+                if ($detailResponse->isSuccessful && $detailResponse->data !== []) {
                     $detailData = $detailResponse->data;
                     $detailFetched = true;
                     if (array_key_exists('esPrivado', $detailData)) {
@@ -113,7 +113,7 @@ class EkoguiRadicadoConsultService
 
                 if (! $isPrivate) {
                     $subjectsResponse = $this->judicialService->fetchSubjectsByProcess($processId);
-                    if ($subjectsResponse->isSuccessful && is_array($subjectsResponse->data)) {
+                    if ($subjectsResponse->isSuccessful) {
                         $subjectsFetched = true;
                         $subjects = $this->mapSubjects($subjectsResponse->data);
                     } else {
@@ -191,15 +191,20 @@ class EkoguiRadicadoConsultService
             }
 
             $attrs = $this->mapApiSujetoToAttributes($rawSubject);
-            $name = trim($attrs['name_or_business_name']);
-            if ($name === '' || $name === '---') {
+            $name = trim((string) $attrs['name_or_business_name']);
+            if ($name === '') {
                 continue;
             }
 
-            $dedupKey = mb_strtoupper($attrs['subject_type']).'|'.mb_strtoupper($name).'|'.mb_strtoupper((string) ($attrs['identification'] ?? ''));
+            if ($name === '---') {
+                continue;
+            }
+
+            $dedupKey = mb_strtoupper((string) $attrs['subject_type']).'|'.mb_strtoupper($name).'|'.mb_strtoupper((string) ($attrs['identification'] ?? ''));
             if (isset($seen[$dedupKey])) {
                 continue;
             }
+
             $seen[$dedupKey] = true;
 
             $mapped[] = [

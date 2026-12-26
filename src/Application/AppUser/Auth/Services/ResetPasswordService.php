@@ -31,7 +31,7 @@ class ResetPasswordService
 
     private function findUser(string $identification): ?AppUser
     {
-        return AppUser::query()->where('identification', $identification)->first();
+        return AppUser::query()->withIdentification($identification)->first();
     }
 
     private function isValidToken(string $email, string $token): bool

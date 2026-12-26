@@ -18,6 +18,7 @@ use Src\Application\Shared\Services\Process\AttachUnassignedProcessActionsServic
 use Src\Domain\Organization\Models\Organization;
 use Src\Domain\OrganizationProcess\Models\OrganizationProcess;
 use Src\Domain\Process\QueryBuilders\ProcessQueryBuilder;
+use Src\Domain\Shared\Traits\HasBinaryUuid;
 use Src\Domain\Shared\Traits\Uuid;
 use Src\Domain\Task\Models\Task;
 
@@ -67,6 +68,7 @@ use Src\Domain\Task\Models\Task;
  */
 class Process extends Model
 {
+    use HasBinaryUuid;
     use HasFactory;
     use Uuid;
 
@@ -122,6 +124,7 @@ class Process extends Model
     {
         return [
             'process_number' => 'string',
+            'litigants' => 'encrypted',
             'process_date' => 'date',
             'last_activity_date' => 'date',
             'is_private' => 'boolean',

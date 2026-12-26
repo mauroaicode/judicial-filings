@@ -14,6 +14,7 @@ use Src\Domain\Organization\Models\Organization;
 use Src\Domain\Process\Enums\ProcessTimelineEventSource;
 use Src\Domain\Process\Enums\ProcessTimelineEventType;
 use Src\Domain\Process\QueryBuilders\ProcessTimelineEventQueryBuilder;
+use Src\Domain\Shared\Traits\HasBinaryUuid;
 use Src\Domain\Shared\Traits\Uuid;
 
 /**
@@ -41,6 +42,7 @@ use Src\Domain\Shared\Traits\Uuid;
  */
 class ProcessTimelineEvent extends Model
 {
+    use HasBinaryUuid;
     use HasFactory;
     use Uuid;
 

@@ -66,15 +66,19 @@ class EkoguiSubjectComparatorService
         $ramaAll = [];
 
         foreach ($effectiveSubjects as $subject) {
-            $name = trim((string) ($subject['name_or_business_name'] ?? ''));
-            if ($name === '' || $name === '---') {
+            $name = trim($subject['name_or_business_name']);
+            if ($name === '') {
+                continue;
+            }
+
+            if ($name === '---') {
                 continue;
             }
 
             $entry = [
                 'name' => $name,
-                'identification' => isset($subject['identification']) ? trim((string) $subject['identification']) : null,
-                'type' => (string) ($subject['subject_type'] ?? ''),
+                'identification' => isset($subject['identification']) ? trim($subject['identification']) : null,
+                'type' => $subject['subject_type'],
             ];
             $ramaAll[] = $entry;
 
@@ -198,10 +202,8 @@ class EkoguiSubjectComparatorService
         $expectedId = $this->normalizeIdentification($expected['identification'] ?? null);
         $candidateId = $this->normalizeIdentification($candidate['identification'] ?? null);
 
-        if ($expectedId !== null && $candidateId !== null && strlen($expectedId) >= 6 && strlen($candidateId) >= 6) {
-            if ($expectedId === $candidateId || str_starts_with($expectedId, $candidateId) || str_starts_with($candidateId, $expectedId)) {
-                return true;
-            }
+        if ($expectedId !== null && $candidateId !== null && strlen($expectedId) >= 6 && strlen($candidateId) >= 6 && ($expectedId === $candidateId || str_starts_with($expectedId, $candidateId) || str_starts_with($candidateId, $expectedId))) {
+            return true;
         }
 
         // 2. Coincidencia por alias conocido (EMCALI <-> EMPRESAS MUNICIPALES DE CALI)
@@ -221,10 +223,8 @@ class EkoguiSubjectComparatorService
             return true;
         }
 
-        if (strlen($expNorm) >= 8 && strlen($candNorm) >= 8) {
-            if (str_contains($candNorm, $expNorm) || str_contains($expNorm, $candNorm)) {
-                return true;
-            }
+        if (strlen($expNorm) >= 8 && strlen($candNorm) >= 8 && (str_contains($candNorm, $expNorm) || str_contains($expNorm, $candNorm))) {
+            return true;
         }
 
         // 4. Coincidencia por tokens (tolera orden invertido Apellidos/Nombres y diferencias menores)
@@ -241,6 +241,7 @@ class EkoguiSubjectComparatorService
                         $matchedTokens++;
                         break;
                     }
+
                     // Tolerar 1 error tipográfico en palabras largas (ej. CANABAL vs CANAVAL)
                     if (strlen($et) >= 5 && strlen($ct) >= 5 && levenshtein($et, $ct) <= 1) {
                         $matchedTokens++;
@@ -253,6 +254,7 @@ class EkoguiSubjectComparatorService
             if ($minTokens >= 2 && $coverage >= 0.75) {
                 return true;
             }
+
             if ($minTokens === 1 && $matchedTokens === 1 && strlen($expTokens[0]) >= 5) {
                 return true;
             }
@@ -301,9 +303,18 @@ class EkoguiSubjectComparatorService
         $tokens = [];
 
         foreach ($parts as $part) {
-            if ($part === '' || strlen($part) <= 1 || in_array($part, self::STOPWORDS, true)) {
+            if ($part === '') {
                 continue;
             }
+
+            if (strlen($part) <= 1) {
+                continue;
+            }
+
+            if (in_array($part, self::STOPWORDS, true)) {
+                continue;
+            }
+
             $tokens[] = $part;
         }
 

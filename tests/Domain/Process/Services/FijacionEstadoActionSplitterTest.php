@@ -41,3 +41,12 @@ it('detects estado pair labels from a split', function (): void {
         ->and($splitter->isEstadoPairLabel('Notificacion Estado'))->toBeTrue()
         ->and($splitter->isEstadoPairLabel('Auto Medida Cautelar'))->toBeFalse();
 });
+
+it('splits combined fijacion estado + non-auto decision titles', function (): void {
+    $splitter = new FijacionEstadoActionSplitter;
+
+    expect($splitter->split('Fijación Estado Tener por no notificado'))
+        ->toBe(['Fijación Estado', 'Tener por no notificado'])
+        ->and($splitter->split('Fijacion Estado Sentencia de Segunda Instancia'))
+        ->toBe(['Fijación Estado', 'Sentencia de Segunda Instancia']);
+});

@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Src\Domain\Process\QueryBuilders;
 
 use Illuminate\Database\Eloquent\Builder;
+use Src\Domain\Shared\QueryBuilders\BaseQueryBuilder;
 
 /**
- * @extends Builder<\Src\Domain\Process\Models\ProcessTimelineEvent>
+ * @extends BaseQueryBuilder<\Src\Domain\Process\Models\ProcessTimelineEvent>
  */
-class ProcessTimelineEventQueryBuilder extends Builder
+class ProcessTimelineEventQueryBuilder extends BaseQueryBuilder
 {
     public function visibleToOrganization(string $organizationId): self
     {

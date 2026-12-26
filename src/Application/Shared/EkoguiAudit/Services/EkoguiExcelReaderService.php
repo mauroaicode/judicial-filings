@@ -44,24 +44,18 @@ class EkoguiExcelReaderService
         }
 
         $reader = IOFactory::createReaderForFile($filePath);
-        if (method_exists($reader, 'setReadDataOnly')) {
-            $reader->setReadDataOnly(true);
-        }
-        if (method_exists($reader, 'setLoadSheetsOnly')) {
-            $reader->setLoadSheetsOnly([$sheetName]);
-        }
+        $reader->setReadDataOnly(true);
+        $reader->setLoadSheetsOnly([$sheetName]);
 
         // Restringir la lectura a las primeras 30 columnas (A..AD) evita cargar
         // cientos de columnas vacías o narrativas pesadas de EKOGUI (hasta WWA).
-        if (method_exists($reader, 'setReadFilter')) {
-            $reader->setReadFilter(new class implements IReadFilter
+        $reader->setReadFilter(new class implements IReadFilter
+        {
+            public function readCell($columnAddress, $row, $worksheetName = ''): bool
             {
-                public function readCell($columnAddress, $row, $worksheetName = ''): bool
-                {
-                    return Coordinate::columnIndexFromString((string) $columnAddress) <= 30;
-                }
-            });
-        }
+                return Coordinate::columnIndexFromString((string) $columnAddress) <= 30;
+            }
+        });
 
         $spreadsheet = $reader->load($filePath);
         $sheet = $spreadsheet->getSheetByName($sheetName);
@@ -245,7 +239,7 @@ class EkoguiExcelReaderService
 
         $addSubject = static function (string $name, ?string $id = null) use (&$byKey): void {
             $cleanName = trim((string) preg_replace('/\s+/', ' ', $name));
-            if ($cleanName === '' || $cleanName === '-' || $cleanName === 'N/A') {
+            if (in_array($cleanName, ['', '-', 'N/A'], true)) {
                 return;
             }
 
@@ -280,9 +274,14 @@ class EkoguiExcelReaderService
         if ($counterpartyEntity !== null && $counterpartyEntity !== '') {
             foreach (explode('\\', $counterpartyEntity) as $segment) {
                 $trimmed = trim($segment);
-                if ($trimmed === '' || mb_strtoupper($trimmed) === 'ANDJE DDJN') {
+                if ($trimmed === '') {
                     continue;
                 }
+
+                if (mb_strtoupper($trimmed) === 'ANDJE DDJN') {
+                    continue;
+                }
+
                 $addSubject($trimmed, null);
             }
         }
@@ -341,6 +340,7 @@ class EkoguiExcelReaderService
     {
         $clean = str_replace(["\r", "\n", "\t"], ' ', $header);
         $clean = (string) preg_replace('/\s+/', ' ', trim($clean));
+
         $ascii = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $clean);
         $lower = mb_strtolower($ascii !== false ? $ascii : $clean);
 

@@ -6,8 +6,9 @@ namespace Src\Domain\Keyword\QueryBuilders;
 
 use Illuminate\Database\Eloquent\Builder;
 use Src\Domain\Keyword\Enums\KeywordStatus;
+use Src\Domain\Shared\QueryBuilders\BaseQueryBuilder;
 
-class KeywordQueryBuilder extends Builder
+class KeywordQueryBuilder extends BaseQueryBuilder
 {
     /**
      * Filter by name or keyword.

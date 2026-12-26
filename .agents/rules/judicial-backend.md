@@ -333,12 +333,15 @@ it('requires organization to be active', function () {
 });
 ```
 
-### 8️⃣ Traducciones
+### 8️⃣ Traducciones y Tono Formal Obligatorio (Trato de "Usted")
 ```
 📍 resources/lang/{es,en}/
 ✅ data.php (atributos DTOs)
 ✅ validation.php (mensajes validación)
 ```
+- **Tono profesional obligatorio (CERO tuteo):** el sistema está dirigido exclusivamente a **profesionales del derecho (abogados y firmas jurídicas)**. Todos los textos en español orientados al usuario final —traducciones en `resources/lang/es/`, mensajes de error/validación de API, correos electrónicos, notificaciones de WhatsApp/SMS, alertas y prompts de Lexa IA— deben emplear estrictamente **trato formal de "usted"** (*su / sus / ingrese / confirme / verifique / actualice / le informamos*).
+- **PROHIBIDO tutear** (`tú`, `tu`, `tus`, `ti`, `te`, `tienes`, `puedes`, `ingresa`, `confirma`, `olvidaste`, `perdiste`, etc.).
+- **Ejemplos:** ❌ *"Tu contraseña ha expirado. Ingresa una nueva."* → ✅ *"Su contraseña ha expirado. Ingrese una nueva."* · ❌ *"Tienes 4 procesos en riesgo."* → ✅ *"Tiene 4 procesos en riesgo."*
 
 ---
 

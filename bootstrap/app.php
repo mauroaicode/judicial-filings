@@ -26,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'app_user.organization_active' => \App\Http\Middleware\EnsureAppUserOrganizationActive::class,
             'app_user.activity' => \App\Http\Middleware\RecordAppUserActivity::class,
             'custom.2fa' => \App\Http\Middleware\Google2FAMiddleware::class,
+            'api.client_key' => \App\Http\Middleware\EnsureApiClientKey::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

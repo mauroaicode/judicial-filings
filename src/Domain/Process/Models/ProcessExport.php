@@ -12,6 +12,7 @@ use Illuminate\Support\Carbon;
 use Src\Domain\Organization\Models\Organization;
 use Src\Domain\Process\Enums\ProcessExportStatus;
 use Src\Domain\Process\QueryBuilders\ProcessExportQueryBuilder;
+use Src\Domain\Shared\Traits\HasBinaryUuid;
 use Src\Domain\Shared\Traits\Uuid;
 use Src\Domain\User\Models\User;
 
@@ -35,6 +36,8 @@ use Src\Domain\User\Models\User;
  */
 class ProcessExport extends Model
 {
+    use HasBinaryUuid;
+
     /** @use HasFactory<ProcessExportFactory> */
     use HasFactory;
 

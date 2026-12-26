@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace Src\Domain\User\QueryBuilders;
 
-use Illuminate\Database\Eloquent\Builder;
+use Src\Domain\Shared\QueryBuilders\BaseQueryBuilder;
+use Src\Domain\Shared\Support\BlindIndex;
 
 /**
- * @extends Builder<\Src\Domain\User\Models\User>
+ * @extends BaseQueryBuilder<\Src\Domain\User\Models\User>
  */
-class UserQueryBuilder extends Builder
+class UserQueryBuilder extends BaseQueryBuilder
 {
     /**
      * Filter users by active status.
@@ -32,13 +33,13 @@ class UserQueryBuilder extends Builder
     }
 
     /**
-     * Filter users by email.
+     * Filter users by email using the HMAC-SHA256 blind index.
      *
      * @return $this
      */
     public function whereEmail(string $email): self
     {
-        return $this->where('email', $email);
+        return $this->where('email_hash', BlindIndex::email($email));
     }
 
     /**

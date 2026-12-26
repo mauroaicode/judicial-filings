@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace Src\Domain\JudicialSync\QueryBuilders;
 
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Date;
 use Src\Domain\JudicialSync\Models\JudicialSyncRun;
+use Src\Domain\Shared\QueryBuilders\BaseQueryBuilder;
 
 /**
- * @extends Builder<JudicialSyncRun>
+ * @extends BaseQueryBuilder<JudicialSyncRun>
  */
-class JudicialSyncRunQueryBuilder extends Builder
+class JudicialSyncRunQueryBuilder extends BaseQueryBuilder
 {
     /**
      * @return $this

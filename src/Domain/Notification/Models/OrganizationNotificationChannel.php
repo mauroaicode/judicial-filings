@@ -11,6 +11,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Src\Domain\Notification\Enums\NotificationChannelType;
 use Src\Domain\Organization\Models\Organization;
+use Src\Domain\Shared\Enums\BlindIndexType;
+use Src\Domain\Shared\Traits\HasBinaryUuid;
+use Src\Domain\Shared\Traits\HasBlindIndexes;
 use Src\Domain\Shared\Traits\Uuid;
 
 /**
@@ -27,6 +30,8 @@ use Src\Domain\Shared\Traits\Uuid;
  */
 class OrganizationNotificationChannel extends Model
 {
+    use HasBinaryUuid;
+    use HasBlindIndexes;
     use Uuid;
 
     protected $table = 'organization_notification_channels';
@@ -48,11 +53,29 @@ class OrganizationNotificationChannel extends Model
     ];
 
     /**
+     * @var list<string>
+     */
+    protected $hidden = [
+        'channel_value_hash',
+    ];
+
+    /**
+     * @return array<string, BlindIndexType>
+     */
+    public function blindIndexes(): array
+    {
+        return [
+            'channel_value' => BlindIndexType::CHANNEL_VALUE,
+        ];
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
         return [
+            'channel_value' => 'encrypted',
             'is_active' => 'boolean',
             'validated_at' => 'datetime',
             'priority' => 'integer',

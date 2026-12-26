@@ -12,8 +12,13 @@ documents/
 .phpunit.cache/
 .DS_Store
 
-# Documentación local / sensible (incluye conexion-servidor-produccion.md)
-docs/
+# Documentación local / sensible (excluye raíz docs/ como conexion-servidor-produccion.md)
+# Permite solo docs/V2/ (sin libros, referencias ni notas pesadas) controlado por repomix.config.json
+docs/*
+!docs/V2/
+docs/V2/**/libros/
+docs/V2/**/referencias/
+docs/V2/cron/notas/
 PROMPT_PLANTILLA_EXCEL.md
 
 # Secretos y entorno

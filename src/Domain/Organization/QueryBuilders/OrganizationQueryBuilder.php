@@ -4,16 +4,17 @@ declare(strict_types=1);
 
 namespace Src\Domain\Organization\QueryBuilders;
 
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Date;
 use Src\Application\Admin\Organization\Data\OrganizationFilterData;
 use Src\Domain\Organization\Enums\OrganizationType;
 use Src\Domain\Organization\Models\Organization;
+use Src\Domain\Shared\QueryBuilders\BaseQueryBuilder;
+use Src\Domain\Shared\Support\BlindIndex;
 
 /**
- * @extends Builder<Organization>
+ * @extends BaseQueryBuilder<Organization>
  */
-class OrganizationQueryBuilder extends Builder
+class OrganizationQueryBuilder extends BaseQueryBuilder
 {
     /**
      * Include relationships for listing.
@@ -136,13 +137,43 @@ class OrganizationQueryBuilder extends Builder
         $this->where('type', $type);
     }
 
+    /**
+     * Filters by exact email using the HMAC-SHA256 blind index.
+     *
+     * @return $this
+     */
+    public function withEmail(string $email): self
+    {
+        return $this->where('email_hash', BlindIndex::email($email));
+    }
+
+    /**
+     * Filters by exact identification using the HMAC-SHA256 blind index.
+     *
+     * @return $this
+     */
+    public function withIdentification(string $identification): self
+    {
+        return $this->where('identification_hash', BlindIndex::document($identification));
+    }
+
+    /**
+     * Filters by exact phone using the HMAC-SHA256 blind index.
+     *
+     * @return $this
+     */
+    public function withPhone(string $phone): self
+    {
+        return $this->where('phone_hash', BlindIndex::phone($phone));
+    }
+
     private function applyEmailFilter(?string $email): void
     {
         if ($email === null || $email === '') {
             return;
         }
 
-        $this->where('email', 'LIKE', '%'.$email.'%');
+        $this->withEmail($email);
     }
 
     private function applyIsActiveFilter(?string $isActive): void

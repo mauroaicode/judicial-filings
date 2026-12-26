@@ -106,6 +106,7 @@ class JudicialActionDetectedMailable extends Mailable
     {
         $names = $this->process->subjects()
             ->where('subject_type', $subjectType)
+            ->get(['process_subjects.id', 'process_subjects.name_or_business_name'])
             ->pluck('name_or_business_name')
             ->unique()
             ->sort()
@@ -118,9 +119,9 @@ class JudicialActionDetectedMailable extends Mailable
     }
 
     /**
-     * Resolve fijación ↔ auto pair for the document email actuación block.
+     * Resolve fijación ↔ auto/sentencia pair for the document email actuación block.
      *
-     * @return array{fijacion: string, auto: string}|null
+     * @return array{fijacion: string, fijacion_type: string, auto: string, auto_type: string}|null
      */
     private function resolvePairedAction(): ?array
     {
@@ -164,7 +165,9 @@ class JudicialActionDetectedMailable extends Mailable
             return $auto instanceof ProcessAction
                 ? [
                     'fijacion' => (string) $this->action->action,
+                    'fijacion_type' => GroupProcessActionsService::resolveFijacionType((string) $this->action->action),
                     'auto' => (string) $auto->action,
+                    'auto_type' => GroupProcessActionsService::resolveLinkedDecisionType((string) $auto->action),
                 ]
                 : null;
         }
@@ -175,7 +178,9 @@ class JudicialActionDetectedMailable extends Mailable
             return $fijacion instanceof ProcessAction
                 ? [
                     'fijacion' => (string) $fijacion->action,
+                    'fijacion_type' => GroupProcessActionsService::resolveFijacionType((string) $fijacion->action),
                     'auto' => (string) $this->action->action,
+                    'auto_type' => GroupProcessActionsService::resolveLinkedDecisionType((string) $this->action->action),
                 ]
                 : null;
         }

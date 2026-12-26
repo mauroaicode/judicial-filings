@@ -43,6 +43,7 @@
         .badge { display: inline-block; padding: 1px 4px; border-radius: 2px; font-size: 8px; font-weight: bold; text-transform: uppercase; margin-bottom: 2px; }
         .badge-fijacion { background: #F3E8FF; color: #6B21A8; }
         .badge-auto { background: #FFF7ED; color: #C2410C; }
+        .badge-sentencia { background: #E0F2FE; color: #0369A1; }
         .badge-removed { background: #FEE2E2; color: #B91C1C; }
         .empty { text-align: center; padding: 12px; color: #6B7280; border: 1px solid #E5E7EB; }
         .footer { position: fixed; left: 0; right: 0; bottom: -18px; font-size: 8.5px; color: #9CA3AF; text-align: center; border-top: 1px solid #E5E7EB; padding-top: 6px; }
@@ -283,12 +284,15 @@
                                 <span class="badge badge-removed">{{ __('process.process_pdf_removed_action') }}</span>
                             @endif
                             @if(!empty($row['is_merged']))
+                                @php
+                                    $isSentencia = ($row['linked_action_type'] ?? \Src\Domain\Process\Services\GroupProcessActionsService::resolveLinkedDecisionType($row['linked_action_text'] ?? null)) === 'sentencia';
+                                @endphp
                                 <div>
                                     <span class="badge badge-fijacion">{{ __('process.consolidated_notifications_fijacion') }}</span>
                                     {{ $row['action_text'] ?? $row['action'] ?? '' }}
                                 </div>
                                 <div>
-                                    <span class="badge badge-auto">{{ __('process.consolidated_notifications_auto') }}</span>
+                                    <span class="badge {{ $isSentencia ? 'badge-sentencia' : 'badge-auto' }}">{{ $isSentencia ? __('process.consolidated_notifications_sentencia') : __('process.consolidated_notifications_auto') }}</span>
                                     <strong>{{ $row['linked_action_text'] ?? '' }}</strong>
                                 </div>
                             @else

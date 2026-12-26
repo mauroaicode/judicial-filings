@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Src\Application\AppUser\Profile\Data;
 
-use Illuminate\Validation\Rule;
+use Closure;
 use Spatie\LaravelData\Attributes\Validation\Confirmed;
 use Spatie\LaravelData\Attributes\Validation\Min;
 use Spatie\LaravelData\Attributes\Validation\Nullable;
 use Spatie\LaravelData\Attributes\Validation\Required;
 use Spatie\LaravelData\Data;
 use Src\Application\Shared\Traits\TranslatableDataAttributesTrait;
+use Src\Domain\AppUser\Models\AppUser;
 
 class UpdateProfileData extends Data
 {
@@ -41,11 +42,37 @@ class UpdateProfileData extends Data
             'email' => [
                 'required',
                 'email',
-                Rule::unique('app_users', 'email')->ignore($appUserId, 'id'),
+                static function (string $attribute, mixed $value, Closure $fail) use ($appUserId): void {
+                    if (! is_string($value) || trim($value) === '') {
+                        return;
+                    }
+
+                    $exists = AppUser::query()
+                        ->withEmail($value)
+                        ->when($appUserId !== null, fn ($q) => $q->where('id', '!=', $appUserId))
+                        ->exists();
+
+                    if ($exists) {
+                        $fail(__('validation.unique', ['attribute' => __('data.email')]));
+                    }
+                },
             ],
             'identification' => [
                 'required',
-                Rule::unique('app_users', 'identification')->ignore($appUserId, 'id'),
+                static function (string $attribute, mixed $value, Closure $fail) use ($appUserId): void {
+                    if (! is_string($value) || trim($value) === '') {
+                        return;
+                    }
+
+                    $exists = AppUser::query()
+                        ->withIdentification($value)
+                        ->when($appUserId !== null, fn ($q) => $q->where('id', '!=', $appUserId))
+                        ->exists();
+
+                    if ($exists) {
+                        $fail(__('validation.unique', ['attribute' => __('data.identification')]));
+                    }
+                },
             ],
         ];
     }

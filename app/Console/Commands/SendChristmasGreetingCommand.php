@@ -159,8 +159,7 @@ class SendChristmasGreetingCommand extends Command
         $skipped = 0;
 
         $appUsers = AppUser::query()
-            ->whereNotNull('email')
-            ->where('email', '!=', '')
+            ->whereNotNull('email_hash')
             ->orderBy('created_at')
             ->get(['name', 'last_name', 'email']);
 
@@ -181,8 +180,7 @@ class SendChristmasGreetingCommand extends Command
         $adminsCount = 0;
         if (! $onlyAppUsers) {
             $admins = User::query()
-                ->whereNotNull('email')
-                ->where('email', '!=', '')
+                ->whereNotNull('email_hash')
                 ->orderBy('created_at')
                 ->get(['name', 'last_name', 'email']);
 

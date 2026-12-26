@@ -168,6 +168,19 @@ return [
             'database' => env('REDIS_CACHE_DB', '1'),
         ],
 
+        // Dedicated unprefixed Redis connection for Go Sync Engine Streams (JSON contract).
+        'sync_engine' => [
+            'url' => env('SYNC_ENGINE_REDIS_URL', env('REDIS_URL')),
+            'host' => env('SYNC_ENGINE_REDIS_HOST', env('REDIS_HOST', '127.0.0.1')),
+            'username' => env('SYNC_ENGINE_REDIS_USERNAME', env('REDIS_USERNAME')),
+            'password' => env('SYNC_ENGINE_REDIS_PASSWORD', env('REDIS_PASSWORD')),
+            'port' => env('SYNC_ENGINE_REDIS_PORT', env('REDIS_PORT', '6379')),
+            'database' => env('SYNC_ENGINE_REDIS_DB', env('REDIS_DB', '0')),
+            'options' => [
+                'prefix' => '',
+            ],
+        ],
+
     ],
 
 ];

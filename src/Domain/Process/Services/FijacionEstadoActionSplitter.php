@@ -42,12 +42,14 @@ final class FijacionEstadoActionSplitter
 
     private function looksLikeLinkedDecision(string $text): bool
     {
-        $lower = mb_strtolower($text);
+        $lower = mb_strtolower($text, 'UTF-8');
 
         foreach ([
             'auto',
             'sentencia',
+            'fallo',
             'decide',
+            'resuelve',
             'requiere',
             'reconoce',
             'admite',
@@ -58,6 +60,31 @@ final class FijacionEstadoActionSplitter
             'decreta',
             'inadmite',
             'condena',
+            'tener por',
+            'obedezcase',
+            'obedézcase',
+            'estese',
+            'estése',
+            'abstiene',
+            'acepta',
+            'terminacion',
+            'terminación',
+            'termina',
+            'concede',
+            'aprueba',
+            'libra',
+            'declara',
+            'suspende',
+            'avoca',
+            'fija fecha',
+            'corrige',
+            'aclara',
+            'modifica',
+            'revoca',
+            'confirma',
+            'repone',
+            'pone en conocimiento',
+            'corre traslado',
         ] as $needle) {
             if (str_contains($lower, $needle)) {
                 return true;

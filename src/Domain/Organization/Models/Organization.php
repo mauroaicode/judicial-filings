@@ -17,6 +17,9 @@ use Src\Domain\Organization\Enums\OrganizationStatusMode;
 use Src\Domain\Organization\QueryBuilders\OrganizationQueryBuilder;
 use Src\Domain\OrganizationProcess\Models\OrganizationProcess;
 use Src\Domain\Process\Models\Process;
+use Src\Domain\Shared\Enums\BlindIndexType;
+use Src\Domain\Shared\Traits\HasBinaryUuid;
+use Src\Domain\Shared\Traits\HasBlindIndexes;
 use Src\Domain\Shared\Traits\Uuid;
 
 /**
@@ -49,6 +52,8 @@ use Src\Domain\Shared\Traits\Uuid;
  */
 class Organization extends Model
 {
+    use HasBinaryUuid;
+    use HasBlindIndexes;
     use HasFactory;
     use Uuid;
 
@@ -79,6 +84,27 @@ class Organization extends Model
     ];
 
     /**
+     * @var list<string>
+     */
+    protected $hidden = [
+        'identification_hash',
+        'phone_hash',
+        'email_hash',
+    ];
+
+    /**
+     * @return array<string, BlindIndexType>
+     */
+    public function blindIndexes(): array
+    {
+        return [
+            'identification' => BlindIndexType::DOCUMENT,
+            'phone' => BlindIndexType::PHONE,
+            'email' => BlindIndexType::EMAIL,
+        ];
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -87,6 +113,11 @@ class Organization extends Model
     {
         return [
             'type' => 'string',
+            'identification' => 'encrypted',
+            'address' => 'encrypted',
+            'phone' => 'encrypted',
+            'email' => 'encrypted',
+            'contact_person' => 'encrypted',
             'is_active' => 'boolean',
             'is_process_tracking_enabled' => 'boolean',
             'is_ai_enabled' => 'boolean',

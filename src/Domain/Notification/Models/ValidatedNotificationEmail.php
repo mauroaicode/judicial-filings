@@ -6,6 +6,9 @@ namespace Src\Domain\Notification\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Src\Domain\Shared\Enums\BlindIndexType;
+use Src\Domain\Shared\Support\BlindIndex;
+use Src\Domain\Shared\Traits\HasBlindIndexes;
 use Src\Domain\Shared\Traits\Uuid;
 
 /**
@@ -20,6 +23,7 @@ use Src\Domain\Shared\Traits\Uuid;
  */
 class ValidatedNotificationEmail extends Model
 {
+    use HasBlindIndexes;
     use Uuid;
 
     protected $table = 'validated_notification_emails';
@@ -37,11 +41,29 @@ class ValidatedNotificationEmail extends Model
     ];
 
     /**
+     * @var list<string>
+     */
+    protected $hidden = [
+        'email_hash',
+    ];
+
+    /**
+     * @return array<string, BlindIndexType>
+     */
+    public function blindIndexes(): array
+    {
+        return [
+            'email' => BlindIndexType::EMAIL,
+        ];
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
         return [
+            'email' => 'encrypted',
             'validated_at' => 'datetime',
         ];
     }
@@ -54,10 +76,22 @@ class ValidatedNotificationEmail extends Model
             return;
         }
 
-        static::query()->updateOrCreate(
-            ['email' => $email],
-            ['validated_at' => $validatedAt ?? now()],
-        );
+        $hash = BlindIndex::email($email);
+        $existing = static::query()->where('email_hash', $hash)->first();
+
+        if ($existing !== null) {
+            $existing->update([
+                'email' => $email,
+                'validated_at' => $validatedAt ?? now(),
+            ]);
+
+            return;
+        }
+
+        static::query()->create([
+            'email' => $email,
+            'validated_at' => $validatedAt ?? now(),
+        ]);
     }
 
     public static function contains(string $email): bool
@@ -68,6 +102,6 @@ class ValidatedNotificationEmail extends Model
             return false;
         }
 
-        return static::query()->where('email', $email)->exists();
+        return static::query()->where('email_hash', BlindIndex::email($email))->exists();
     }
 }

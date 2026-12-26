@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace Src\Domain\Process\QueryBuilders;
 
 use Illuminate\Contracts\Database\Query\Builder as QueryContract;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Date;
 use Src\Domain\Process\Models\ProcessImportBatch;
+use Src\Domain\Shared\QueryBuilders\BaseQueryBuilder;
 
 /**
- * @extends Builder<ProcessImportBatch>
+ * @extends BaseQueryBuilder<ProcessImportBatch>
  */
-class ProcessImportBatchQueryBuilder extends Builder
+class ProcessImportBatchQueryBuilder extends BaseQueryBuilder
 {
     /**
      * Filter batches that belong to a specific organization.

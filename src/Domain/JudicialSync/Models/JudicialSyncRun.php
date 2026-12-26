@@ -17,6 +17,7 @@ use Src\Domain\JudicialSync\Enums\JudicialSyncDataSource;
 use Src\Domain\JudicialSync\Enums\JudicialSyncRunStatus;
 use Src\Domain\JudicialSync\QueryBuilders\JudicialSyncRunQueryBuilder;
 use Src\Domain\Organization\Models\Organization;
+use Src\Domain\Shared\Traits\HasBinaryUuid;
 use Src\Domain\Shared\Traits\Uuid;
 use Symfony\Component\Console\Command\Command as ConsoleCommand;
 
@@ -44,6 +45,7 @@ use Symfony\Component\Console\Command\Command as ConsoleCommand;
  */
 class JudicialSyncRun extends Model
 {
+    use HasBinaryUuid;
     use HasFactory;
     use Uuid;
 
@@ -205,6 +207,59 @@ class JudicialSyncRun extends Model
         $this->broadcastLiveStatus($batch, force: true);
     }
 
+    /**
+     * Marks a sync run as queued on the external Go Sync Engine (Redis Streams).
+     * Uses `go:{run_id}` in `laravel_batch_id` so `hasActiveBatch()` and admin live status stay 100% compatible.
+     */
+    public function markGoEngineQueued(int $processesQueued): void
+    {
+        $this->update([
+            'command_finished_at' => now(),
+            'laravel_batch_id' => 'go:'.$this->id,
+            'processes_queued' => $processesQueued,
+            'status' => JudicialSyncRunStatus::BatchPending,
+            'command_exit_code' => ConsoleCommand::SUCCESS,
+        ]);
+
+        $fresh = $this->fresh() ?? $this;
+        $fresh->setAttribute('queue_pending_jobs', $processesQueued);
+        $fresh->setAttribute('failed_jobs_count', 0);
+        $this->broadcastLiveStatus(null, force: true, modelOverride: $fresh);
+    }
+
+    /**
+     * Finalizes a Go Sync Engine run after `run_completed` is received from Redis Streams.
+     *
+     * @param  array<string, mixed>  $summary
+     */
+    public function completeGoEngineRun(int $failedJobsCount, array $summary = []): void
+    {
+        $status = $failedJobsCount > 0
+            ? JudicialSyncRunStatus::BatchCompletedWithFailures
+            : JudicialSyncRunStatus::BatchCompleted;
+
+        $this->update([
+            'batch_finished_at' => now(),
+            'status' => $status,
+            'failed_jobs_count' => $failedJobsCount,
+        ]);
+
+        $fresh = $this->fresh() ?? $this;
+
+        try {
+            resolve(JudicialSyncDiscordNotificationService::class)->notifyGoRunFinished($fresh, $summary);
+        } catch (\Throwable $e) {
+            Log::channel(config('judicial-sync.log_channel', 'judicial_sync_notifications'))
+                ->error('JudicialSyncRun: Discord Go-run-finished notification failed', [
+                    'run_id' => $this->id,
+                    'message' => $e->getMessage(),
+                ]);
+        }
+
+        $fresh->setAttribute('queue_pending_jobs', 0);
+        $this->broadcastLiveStatus(null, force: true, modelOverride: $fresh);
+    }
+
     public function completeBatch(Batch $batch): void
     {
         $finishedAt = $batch->finishedAt !== null
@@ -246,8 +301,8 @@ class JudicialSyncRun extends Model
         resolve(JudicialSyncLiveStatusBroadcaster::class)->broadcastProgress($this, $batch);
     }
 
-    private function broadcastLiveStatus(?Batch $batch = null, bool $force = false): void
+    private function broadcastLiveStatus(?Batch $batch = null, bool $force = false, ?self $modelOverride = null): void
     {
-        resolve(JudicialSyncLiveStatusBroadcaster::class)->broadcast($this->fresh() ?? $this, $batch, $force);
+        resolve(JudicialSyncLiveStatusBroadcaster::class)->broadcast($modelOverride ?? ($this->fresh() ?? $this), $batch, $force);
     }
 }

@@ -106,7 +106,7 @@ class EkoguiAuditStorage
             throw new RuntimeException("No se pudo serializar JSON para {$path}");
         }
 
-        $tmpPath = $path.'.'.uniqid('tmp_', true);
+        $tmpPath = $path.'.tmp_'.bin2hex(random_bytes(8));
         if (file_put_contents($tmpPath, $encoded, LOCK_EX) === false) {
             throw new RuntimeException("No se pudo escribir el archivo temporal {$tmpPath}");
         }

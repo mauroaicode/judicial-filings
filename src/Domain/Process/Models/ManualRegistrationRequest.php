@@ -12,6 +12,7 @@ use Src\Domain\Organization\Models\Organization;
 use Src\Domain\Process\Enums\ManualRegistrationRequestReason;
 use Src\Domain\Process\Enums\ManualRegistrationRequestStatus;
 use Src\Domain\Process\Enums\ProcessLawyerRole;
+use Src\Domain\Shared\Traits\HasBinaryUuid;
 use Src\Domain\Shared\Traits\Uuid;
 
 /**
@@ -40,6 +41,7 @@ use Src\Domain\Shared\Traits\Uuid;
  */
 class ManualRegistrationRequest extends Model
 {
+    use HasBinaryUuid;
     use Uuid;
 
     protected $table = 'manual_registration_requests';
@@ -74,9 +76,9 @@ class ManualRegistrationRequest extends Model
         'reason' => ManualRegistrationRequestReason::class,
         'status' => ManualRegistrationRequestStatus::class,
         'lawyer_role' => ProcessLawyerRole::class,
-        'plaintiffs' => 'array',
-        'defendants' => 'array',
-        'other_subjects' => 'array',
+        'plaintiffs' => 'encrypted:array',
+        'defendants' => 'encrypted:array',
+        'other_subjects' => 'encrypted:array',
         'unassigned_actions_count' => 'integer',
         'discord_notified' => 'boolean',
         'resolved_at' => 'datetime',

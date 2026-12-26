@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace Src\Domain\Process\QueryBuilders;
 
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Date;
 use Src\Application\Shared\Helpers\ProcessActionIdentityHelper;
 use Src\Application\Shared\Process\Data\ProcessActionFilterData;
 use Src\Domain\Process\Models\ProcessAction;
+use Src\Domain\Shared\QueryBuilders\BaseQueryBuilder;
 
 /**
- * @extends Builder<ProcessAction>
+ * @extends BaseQueryBuilder<ProcessAction>
  */
-class ProcessActionQueryBuilder extends Builder
+class ProcessActionQueryBuilder extends BaseQueryBuilder
 {
     /**
      * Filter actions by process ID.

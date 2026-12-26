@@ -870,6 +870,11 @@ it('requires lawyer_role when creating a process', function (): void {
 });
 
 it('includes resolved court_directory with overridden desk code on app user process detail', function (): void {
+    CourtDirectoryEntry::query()
+        ->where('desk_code', '760014303001')
+        ->orWhere('email', 'j01ejecmcali@cendoj.ramajudicial.gov.co')
+        ->delete();
+
     $process = Process::factory()->create([
         'process_number' => '76001400300120210022200',
         'court' => 'JUZGADO 001 CIVIL MUNICIPAL DE EJECUCIÓN DE SENTENCIAS DE CALI',

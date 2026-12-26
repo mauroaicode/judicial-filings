@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Src\Domain\Process\QueryBuilders;
 
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Src\Domain\Shared\QueryBuilders\BaseQueryBuilder;
+use Src\Domain\Shared\Support\BlindIndex;
 
 /**
- * @extends Builder<\Src\Domain\Process\Models\ProcessSubject>
+ * @extends BaseQueryBuilder<\Src\Domain\Process\Models\ProcessSubject>
  */
-class ProcessSubjectQueryBuilder extends Builder
+class ProcessSubjectQueryBuilder extends BaseQueryBuilder
 {
     /**
      * Filter subjects attached to the given process (via pivot).
@@ -101,7 +103,44 @@ class ProcessSubjectQueryBuilder extends Builder
     }
 
     /**
-     * Order subjects by priority (Demandante, Demandado, others) and then by name.
+     * Filter subjects by identification using the HMAC-SHA256 blind index.
+     *
+     * @return $this
+     */
+    public function withIdentification(string $identification): self
+    {
+        return $this->where('identification_hash', BlindIndex::document($identification));
+    }
+
+    /**
+     * Filter subjects matching every normalized word token via `process_subject_search_tokens`.
+     *
+     * @return $this
+     */
+    public function withNameTokens(string $term): self
+    {
+        $tokenHashes = BlindIndex::searchTokens($term);
+
+        if ($tokenHashes === []) {
+            $this->whereRaw('1 = 0');
+
+            return $this;
+        }
+
+        foreach ($tokenHashes as $tokenHash) {
+            $this->whereExists(function ($query) use ($tokenHash): void {
+                $query->select(DB::raw(1))
+                    ->from('process_subject_search_tokens')
+                    ->whereColumn('process_subject_search_tokens.process_subject_id', 'process_subjects.id')
+                    ->where('process_subject_search_tokens.token_hash', $tokenHash);
+            });
+        }
+
+        return $this;
+    }
+
+    /**
+     * Order subjects by priority (Demandante, Demandado, others).
      *
      * @return $this
      *
@@ -115,7 +154,7 @@ class ProcessSubjectQueryBuilder extends Builder
                 WHEN UPPER(subject_type) LIKE '%DEMANDADO%' THEN 2 
                 ELSE 3 
              END ASC"
-        )->orderBy('name_or_business_name', 'asc');
+        )->oldest();
 
         return $this;
     }

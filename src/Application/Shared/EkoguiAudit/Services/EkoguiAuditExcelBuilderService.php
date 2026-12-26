@@ -49,7 +49,7 @@ class EkoguiAuditExcelBuilderService
 
         $rawRows = is_array($manifest['rows'] ?? null) ? $manifest['rows'] : [];
         $inputRows = array_map(
-            static fn (array $row): EkoguiInputRowData => EkoguiInputRowData::fromArray($row),
+            EkoguiInputRowData::fromArray(...),
             $rawRows,
         );
 
@@ -279,6 +279,7 @@ class EkoguiAuditExcelBuilderService
                         if (! is_array($subj)) {
                             continue;
                         }
+
                         $this->writeSubjectRow($subjectsSheet, $subjectsRowIdx++, [
                             $radicado,
                             $instance['process_id'] ?? null,
@@ -287,7 +288,7 @@ class EkoguiAuditExcelBuilderService
                             $subj['subject_type'] ?? '',
                             $subj['name_or_business_name'] ?? '',
                             $subj['identification'] ?? null,
-                            ! empty($subj['is_cited']) ? 'Sí' : 'No',
+                            empty($subj['is_cited']) ? 'No' : 'Sí',
                         ]);
                     }
                 }
@@ -318,7 +319,7 @@ class EkoguiAuditExcelBuilderService
             throw new RuntimeException("No se pudo crear el directorio de salida: {$outputDir}");
         }
 
-        $tmpOutput = $outputPath.'.'.uniqid('tmp_', true).'.xlsx';
+        $tmpOutput = $outputPath.'.tmp_'.bin2hex(random_bytes(8)).'.xlsx';
         $writer = new Xlsx($spreadsheet);
         $writer->save($tmpOutput);
 
@@ -630,7 +631,7 @@ class EkoguiAuditExcelBuilderService
         $seen = [];
 
         foreach ($instances as $instance) {
-            if (! is_array($instance) || ! is_array($instance['subjects'] ?? null)) {
+            if (! is_array($instance['subjects'] ?? null)) {
                 continue;
             }
 
@@ -646,10 +647,11 @@ class EkoguiAuditExcelBuilderService
                     continue;
                 }
 
-                $key = mb_strtoupper($type).'|'.mb_strtoupper($name).'|'.mb_strtoupper((string) ($id ?? ''));
+                $key = mb_strtoupper($type).'|'.mb_strtoupper($name).'|'.mb_strtoupper($id ?? '');
                 if (isset($seen[$key])) {
                     continue;
                 }
+
                 $seen[$key] = true;
 
                 $all[] = [
@@ -674,22 +676,23 @@ class EkoguiAuditExcelBuilderService
         $others = [];
 
         foreach ($subjects as $s) {
-            $name = trim((string) ($s['name_or_business_name'] ?? ''));
+            $name = trim($s['name_or_business_name']);
             if ($name === '') {
                 continue;
             }
-            $id = isset($s['identification']) && trim((string) $s['identification']) !== ''
-                ? ' ('.trim((string) $s['identification']).')'
+
+            $id = isset($s['identification']) && trim($s['identification']) !== ''
+                ? ' ('.trim($s['identification']).')'
                 : '';
             $label = $name.$id;
 
-            $typeUpper = mb_strtoupper((string) ($s['subject_type'] ?? ''));
+            $typeUpper = mb_strtoupper($s['subject_type']);
             if (str_contains($typeUpper, 'DEMANDANTE') || str_contains($typeUpper, 'ACCIONANTE')) {
                 $plaintiffs[] = $label;
             } elseif (str_contains($typeUpper, 'DEMANDADO') || str_contains($typeUpper, 'ACCIONADO')) {
                 $defendants[] = $label;
             } else {
-                $prefix = trim((string) ($s['subject_type'] ?? ''));
+                $prefix = trim($s['subject_type']);
                 $others[] = $prefix !== '' ? "{$prefix}: {$label}" : $label;
             }
         }
@@ -708,7 +711,7 @@ class EkoguiAuditExcelBuilderService
     {
         $parts = [];
         foreach ($subjects as $s) {
-            $id = isset($s['identification']) && $s['identification'] !== null && $s['identification'] !== ''
+            $id = isset($s['identification']) && $s['identification'] !== ''
                 ? ' ('.$s['identification'].')'
                 : '';
             $parts[] = $s['name'].$id;
@@ -726,6 +729,7 @@ class EkoguiAuditExcelBuilderService
         if (! empty($instance['detail_error'])) {
             $warnings[] = (string) $instance['detail_error'];
         }
+
         if (! empty($instance['subjects_error'])) {
             $warnings[] = (string) $instance['subjects_error'];
         }

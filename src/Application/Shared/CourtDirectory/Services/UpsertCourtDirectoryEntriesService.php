@@ -7,6 +7,7 @@ namespace Src\Application\Shared\CourtDirectory\Services;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use Ramsey\Uuid\Uuid as RamseyUuid;
 use Src\Application\Shared\CourtDirectory\CourtDirectorySyncException;
 use Src\Application\Shared\CourtDirectory\CourtDirectoryUpsertResult;
 use Src\Domain\CourtDirectory\CourtDirectoryRow;
@@ -86,8 +87,11 @@ readonly class UpsertCourtDirectoryEntriesService
      */
     private function payload(CourtDirectoryRow $row, string $runId, Carbon $seenAt): array
     {
+        $id = Str::uuid7()->toString();
+
         return [
-            'id' => (string) Str::uuid(),
+            'id' => $id,
+            'uuid' => RamseyUuid::fromString($id)->getBytes(),
             'email' => $row->email,
             'name' => $row->name,
             'corporation' => $row->corporation,

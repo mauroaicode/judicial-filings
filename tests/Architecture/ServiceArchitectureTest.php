@@ -36,6 +36,12 @@ beforeEach(function (): void {
         'Src\Application\Admin\Process\Services\PrivateImportSubjectNamesSplitter', // static row helper for private Excel import
         'Src\Application\Admin\Process\Services\ActuacionImportRowIdentity', // row helper: keeps distinct Excel actuaciones with the same date/action
         'Src\Application\Admin\Process\Services\OrganizationProcessExportService', // queue/rerun/download/history entry points for export API
+        'Src\Application\Admin\Process\Services\AdminProcessExportService', // queue/rerun/find/download entry points for admin export API
+        'Src\Application\AppUser\Process\Services\AppUserProcessExportService', // queue/rerun/find/download entry points for app-user export API
+        'Src\Application\Shared\EkoguiAudit\Services\EkoguiExcelReaderService', // read() entry point for Ekogui audit Excel reader
+        'Src\Application\Shared\EkoguiAudit\Services\EkoguiAuditExcelBuilderService', // buildFromRun() entry point for Ekogui audit report builder
+        'Src\Application\Shared\EkoguiAudit\Services\EkoguiSubjectComparatorService', // compare() entry point for Ekogui audit subject comparison
+        'Src\Application\Shared\EkoguiAudit\Services\EkoguiRadicadoConsultService', // consult() entry point for Ekogui audit radicado lookup
     ]);
 });
 

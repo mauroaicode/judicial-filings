@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Queue;
 use Src\Application\AppUser\AiChat\Jobs\UpdateAiChatTitleJob;
 use Src\Domain\AiChat\Models\AiChat;
+use Src\Domain\AiChat\Models\AiChatMessage;
 use Src\Domain\AppUser\Models\AppUser;
 use Src\Domain\Organization\Models\Organization;
 use Src\Domain\Process\Models\Process;
@@ -60,12 +61,14 @@ class AiChatVoiceControllerTest extends TestCase
         $response->assertStatus(200);
         $this->assertStringContainsString('text/event-stream', (string) $response->headers->get('content-type'));
 
-        $this->assertDatabaseHas('ai_chat_messages', [
-            'ai_chat_id' => $this->chat->id,
-            'role' => 'user',
-            'content' => '¿Qué dice el proceso?',
-            'search_mode' => null,
-        ]);
+        $saved = AiChatMessage::query()
+            ->where('ai_chat_id', $this->chat->id)
+            ->where('role', 'user')
+            ->first();
+
+        $this->assertNotNull($saved);
+        $this->assertSame('¿Qué dice el proceso?', $saved->content);
+        $this->assertNull($saved->search_mode);
 
         Queue::assertPushed(UpdateAiChatTitleJob::class);
     }

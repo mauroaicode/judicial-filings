@@ -7,7 +7,6 @@ namespace Src\Application\AppUser\Process\Services;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Storage;
 use Src\Application\AppUser\Process\Data\AppUserProcessExportData;
-use Src\Application\AppUser\Process\Jobs\GenerateAppUserProcessExportJob;
 use Src\Application\AppUser\Process\Resources\AppUserProcessExportResource;
 use Src\Domain\AppUser\Models\AppUser;
 use Src\Domain\Organization\Models\Organization;
@@ -31,7 +30,7 @@ readonly class AppUserProcessExportService
             'disk' => (string) config('process-export.disk', 'local'),
         ]);
 
-        GenerateAppUserProcessExportJob::dispatch($export->id);
+        dispatch(new \Src\Application\AppUser\Process\Jobs\GenerateAppUserProcessExportJob($export->id));
 
         return $export;
     }
@@ -95,7 +94,7 @@ readonly class AppUserProcessExportService
         }
 
         $isPdf = ($export->filters['format'] ?? null) === 'pdf'
-            || str_ends_with(strtolower($export->file_path), '.pdf');
+            || str_ends_with(strtolower((string) $export->file_path), '.pdf');
 
         return $disk->download(
             $export->file_path,

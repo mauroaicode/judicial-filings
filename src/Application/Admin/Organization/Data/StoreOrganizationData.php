@@ -64,7 +64,7 @@ class StoreOrganizationData extends Data
 
             if (isset($data['email'])) {
                 $emailExists = \Src\Domain\Organization\Models\Organization::query()
-                    ->where('email', $data['email'])
+                    ->withEmail((string) $data['email'])
                     ->exists();
 
                 if ($emailExists) {
@@ -74,7 +74,7 @@ class StoreOrganizationData extends Data
 
             if (isset($data['identification'])) {
                 $identificationExists = \Src\Domain\Organization\Models\Organization::query()
-                    ->where('identification', $data['identification'])
+                    ->withIdentification((string) $data['identification'])
                     ->exists();
 
                 if ($identificationExists) {

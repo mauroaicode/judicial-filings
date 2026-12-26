@@ -12,6 +12,7 @@ use Illuminate\Support\Carbon;
 use Src\Domain\Keyword\Enums\KeywordStatus;
 use Src\Domain\Keyword\QueryBuilders\KeywordQueryBuilder;
 use Src\Domain\Organization\Models\Organization;
+use Src\Domain\Shared\Traits\HasBinaryUuid;
 use Src\Domain\Shared\Traits\Uuid;
 
 /**
@@ -28,6 +29,7 @@ use Src\Domain\Shared\Traits\Uuid;
  */
 class Keyword extends Model
 {
+    use HasBinaryUuid;
     use HasFactory;
     use Uuid;
 

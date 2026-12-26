@@ -65,10 +65,10 @@ it('creates manual subjects in a single request with formatted subject type', fu
     expect($plaintiff['is_manual'])->toBeTrue();
     expect($plaintiff['subject_registration_id'])->toBeNull();
 
-    $this->assertDatabaseHas('process_subjects', [
-        'subject_type' => 'Demandante',
-        'name_or_business_name' => 'Ernesto Bedoya Cruz',
-    ]);
+    $storedPlaintiff = ProcessSubject::query()->find($plaintiff['id']);
+    expect($storedPlaintiff)->not->toBeNull()
+        ->and($storedPlaintiff?->subject_type)->toBe('Demandante')
+        ->and($storedPlaintiff?->name_or_business_name)->toBe('Ernesto Bedoya Cruz');
 });
 
 it('updates an existing subject by id including judicial api subjects', function (): void {
@@ -97,12 +97,11 @@ it('updates an existing subject by id including judicial api subjects', function
     expect($updated['is_manual'])->toBeFalse();
     expect($updated['subject_registration_id'])->toBe($apiSubject->subject_registration_id);
 
-    $this->assertDatabaseHas('process_subjects', [
-        'id' => $apiSubject->id,
-        'subject_type' => 'Demandado Principal',
-        'name_or_business_name' => 'Metro Cali Sa Acuerdo',
-        'subject_registration_id' => $apiSubject->subject_registration_id,
-    ]);
+    $refreshedApiSubject = $apiSubject->fresh();
+    expect($refreshedApiSubject)->not->toBeNull()
+        ->and($refreshedApiSubject?->subject_type)->toBe('Demandado Principal')
+        ->and($refreshedApiSubject?->name_or_business_name)->toBe('Metro Cali Sa Acuerdo')
+        ->and($refreshedApiSubject?->subject_registration_id)->toBe($apiSubject->subject_registration_id);
 });
 
 it('creates and updates subjects in the same request', function (): void {
@@ -131,10 +130,7 @@ it('creates and updates subjects in the same request', function (): void {
     $response->assertStatus(200);
     expect($response->json('subjects'))->toHaveCount(2);
 
-    $this->assertDatabaseHas('process_subjects', [
-        'id' => $manualSubject->id,
-        'name_or_business_name' => 'Nombre Actualizado',
-    ]);
+    expect($manualSubject->fresh()?->name_or_business_name)->toBe('Nombre Actualizado');
 
     $newSubject = collect($response->json('subjects'))
         ->first(fn (array $s): bool => ($s['name_or_business_name'] ?? '') === 'Nueva Empresa Sas');

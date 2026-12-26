@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Queue;
 use Src\Application\AppUser\AiChat\Jobs\UpdateAiChatTitleJob;
 use Src\Domain\AiChat\Models\AiChat;
+use Src\Domain\AiChat\Models\AiChatMessage;
 use Src\Domain\AppUser\Models\AppUser;
 use Src\Domain\Organization\Models\Organization;
 use Src\Domain\Process\Models\Process;
@@ -68,12 +69,14 @@ class AiChatStreamControllerTest extends TestCase
         // El status será 200 porque StreamedResponse retorna 200 inmediatamente
         $response->assertStatus(200);
 
-        $this->assertDatabaseHas('ai_chat_messages', [
-            'ai_chat_id' => $this->chat->id,
-            'role' => 'user',
-            'content' => '¿Cuál es el estado del proceso?',
-            'search_mode' => 'strategic',
-        ]);
+        $saved = AiChatMessage::query()
+            ->where('ai_chat_id', $this->chat->id)
+            ->where('role', 'user')
+            ->first();
+
+        $this->assertNotNull($saved);
+        $this->assertSame('¿Cuál es el estado del proceso?', $saved->content);
+        $this->assertSame('strategic', $saved->search_mode);
 
         Queue::assertPushed(UpdateAiChatTitleJob::class);
     }

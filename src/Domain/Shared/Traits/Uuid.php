@@ -17,7 +17,18 @@ trait Uuid
         static::creating(function ($model): void {
             $model->incrementing = false;
             $model->keyType = 'string';
-            $model->{$model->getKeyName()} = Str::uuid()->toString();
+
+            $current = $model->{$model->getKeyName()};
+
+            if ($current instanceof \Stringable) {
+                $model->{$model->getKeyName()} = (string) $current;
+
+                return;
+            }
+
+            if (blank($current)) {
+                $model->{$model->getKeyName()} = Str::uuid7()->toString();
+            }
         });
     }
 }

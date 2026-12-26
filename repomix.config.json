@@ -29,20 +29,35 @@
     "config/**",
     "composer.json",
     "package.json",
-    "README.md"
+    "README.md",
+    "docs/V2/backend/**/*.md",
+    "docs/V2/web/**/*.md",
+    "docs/V2/ios/**/*.md",
+    "docs/V2/android/**/*.md",
+    "docs/V2/diseno/**/*.md",
+    "docs/V2/seguridad/**/*.md",
+    "docs/V2/contexto/**/*.md",
+    "docs/V2/cron/*.md",
+    "docs/V2/cron/produccion/**/*.md"
   ],
   "ignore": {
-    "useGitignore": true,
+    "useGitignore": false,
     "useDefaultPatterns": true,
     "customPatterns": [
+      ".env",
+      ".env.*",
       ".repomix/**",
-      "docs/**",
+      "graphify-out/**",
+      "backups/**",
       "documents/**",
       "tests/**",
       "storage/**",
       "public/**",
       "vendor/**",
       "node_modules/**",
+      "docs/V2/**/libros/**",
+      "docs/V2/**/referencias/**",
+      "docs/V2/cron/notas/**",
       "**/.DS_Store",
       "**/*.lock"
     ]

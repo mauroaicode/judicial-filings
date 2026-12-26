@@ -66,7 +66,7 @@ class ProcessSeeder extends Seeder
         $this->command->info("Proceso creado y asignado a {$organizations->count()} organizaciones.");
 
         // Proceso de prueba para organización de juan.perez@example.com (sin actuaciones ni sujetos)
-        $organizationJuanPerez = Organization::query()->where('email', 'juan.perez@example.com')->firstOrFail();
+        $organizationJuanPerez = Organization::query()->withEmail('juan.perez@example.com')->firstOrFail();
 
         $processJuanPerez = Process::create([
             'process_id' => 149513233,

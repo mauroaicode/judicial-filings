@@ -17,6 +17,9 @@ use Spatie\Permission\Traits\HasRoles;
 use Src\Domain\AppUser\Enums\SessionUnlockMethod;
 use Src\Domain\AppUser\QueryBuilders\AppUserQueryBuilder;
 use Src\Domain\Organization\Models\Organization;
+use Src\Domain\Shared\Enums\BlindIndexType;
+use Src\Domain\Shared\Traits\HasBinaryUuid;
+use Src\Domain\Shared\Traits\HasBlindIndexes;
 use Src\Domain\Shared\Traits\Uuid;
 
 /**
@@ -39,6 +42,8 @@ use Src\Domain\Shared\Traits\Uuid;
 class AppUser extends Model implements Authenticatable
 {
     use HasApiTokens;
+    use HasBinaryUuid;
+    use HasBlindIndexes;
     use HasFactory;
     use HasRoles;
     use Notifiable;
@@ -79,7 +84,20 @@ class AppUser extends Model implements Authenticatable
         'password',
         'remember_token',
         'google_2fa_secret',
+        'email_hash',
+        'identification_hash',
     ];
+
+    /**
+     * @return array<string, BlindIndexType>
+     */
+    public function blindIndexes(): array
+    {
+        return [
+            'email' => BlindIndexType::EMAIL,
+            'identification' => BlindIndexType::DOCUMENT,
+        ];
+    }
 
     /**
      * Get the attributes that should be cast.
@@ -89,6 +107,9 @@ class AppUser extends Model implements Authenticatable
     protected function casts(): array
     {
         return [
+            'email' => 'encrypted',
+            'identification' => 'encrypted',
+            'google_2fa_secret' => 'encrypted',
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'must_change_password' => 'boolean',

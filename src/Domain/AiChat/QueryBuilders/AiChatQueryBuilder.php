@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Src\Domain\AiChat\QueryBuilders;
 
-use Illuminate\Database\Eloquent\Builder;
+use Src\Domain\Shared\QueryBuilders\BaseQueryBuilder;
 
-class AiChatQueryBuilder extends Builder
+class AiChatQueryBuilder extends BaseQueryBuilder
 {
     public function whereOrganization(string $organizationId): self
     {

@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 use Src\Domain\Organization\Models\Organization;
 use Src\Domain\Process\QueryBuilders\ProcessImportBatchQueryBuilder;
+use Src\Domain\Shared\Traits\HasBinaryUuid;
 use Src\Domain\Shared\Traits\Uuid;
 use Src\Domain\User\Models\User;
 
@@ -36,6 +37,8 @@ use Src\Domain\User\Models\User;
  */
 class ProcessImportBatch extends Model
 {
+    use HasBinaryUuid;
+
     /** @use HasFactory<ProcessImportBatchFactory> */
     use HasFactory;
 

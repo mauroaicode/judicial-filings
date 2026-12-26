@@ -28,12 +28,12 @@ class LoginData extends Data
         $validator->after(function (Validator $validator): void {
             $data = $validator->getData();
 
-            // Only validate if identification and password are present
-            if (! isset($data['identification']) || ! isset($data['password'])) {
+            // Only validate if identification and password are present strings
+            if (! is_string($data['identification'] ?? null) || ! is_string($data['password'] ?? null)) {
                 return;
             }
 
-            $appUser = AppUser::query()->where('identification', $data['identification'])->first();
+            $appUser = AppUser::query()->withIdentification($data['identification'])->first();
 
             if (! $appUser) {
                 $validator->errors()->add('identification', __('auth.failed'));

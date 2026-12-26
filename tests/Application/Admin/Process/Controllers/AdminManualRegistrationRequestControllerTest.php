@@ -204,7 +204,8 @@ it('registers a pending request with edited subjects and creates the process', f
         ->and($process?->subclass_process)->toBe('Singular')
         ->and($process?->location)->toBe('Despacho')
         ->and($process?->organizations()->where('organizations.id', $this->organization->id)->exists())->toBeTrue()
-        ->and($process?->subjects()->where('name_or_business_name', 'Ana Corregida')->exists())->toBeTrue();
+        ->and($process?->subjects()->withNameTokens('Ana Corregida')->exists())->toBeTrue()
+        ->and($process?->subjects()->get()->contains(fn ($subject): bool => $subject->name_or_business_name === 'Ana Corregida'))->toBeTrue();
 });
 
 it('registers via judicial_branch channel as auto-sync placeholder when portal is empty', function (): void {

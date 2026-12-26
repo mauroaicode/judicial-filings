@@ -262,6 +262,11 @@ it('includes the desk emails on the admin process detail', function (): void {
 });
 
 it('uses the overridden desk code when the process moved to an execution court on admin detail', function (): void {
+    CourtDirectoryEntry::query()
+        ->where('desk_code', '760013403002')
+        ->orWhere('email', 'j02ejecccali@cendoj.ramajudicial.gov.co')
+        ->delete();
+
     $process = Process::factory()->create([
         'process_number' => '76001310300520190011100',
         'court' => 'JUZGADO 702 DE EJECUCIÓN CIVIL DEL CIRCUITO DE CALI',

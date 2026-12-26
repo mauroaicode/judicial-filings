@@ -74,7 +74,7 @@ class GenerateAppUserProcessExportJob implements ShouldQueue
                     'delay_seconds' => $delay,
                 ]);
 
-                self::dispatch($export->id, $this->syncDeferCount + 1)
+                dispatch(new self($export->id, $this->syncDeferCount + 1))
                     ->delay(now()->addSeconds($delay));
 
                 return;
@@ -149,7 +149,7 @@ class GenerateAppUserProcessExportJob implements ShouldQueue
 
                 Storage::disk($disk)->makeDirectory(dirname($filePath));
 
-                $pdfGenerator = $pdfService ?? app(GenerateAppUserProcessesListPdfService::class);
+                $pdfGenerator = $pdfService ?? resolve(GenerateAppUserProcessesListPdfService::class);
                 $rowCount = $pdfGenerator->store($export->organization, $filters, $disk, $filePath);
                 $actionRowCount = 0;
             } else {
@@ -219,7 +219,7 @@ class GenerateAppUserProcessExportJob implements ShouldQueue
             'completed_at' => now(),
         ])->save();
 
-        app(NotifyAppUserProcessExportFinishedService::class)->handle($export->fresh());
+        resolve(NotifyAppUserProcessExportFinishedService::class)->handle($export->fresh());
     }
 
     private function shouldDeferForActiveSync(): bool

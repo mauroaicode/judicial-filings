@@ -4,19 +4,21 @@ declare(strict_types=1);
 
 namespace Src\Domain\Process\QueryBuilders;
 
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
 use Src\Application\Shared\Data\ProcessFilterData;
 use Src\Domain\OrganizationProcess\Enums\OrganizationProcessStatus;
 use Src\Domain\Process\Enums\ManualRegistrationRequestStatus;
 use Src\Domain\Process\Enums\ProcessDataSourceSlug;
 use Src\Domain\Process\Enums\ProcessStatus;
 use Src\Domain\Process\Models\Process;
+use Src\Domain\Shared\QueryBuilders\BaseQueryBuilder;
+use Src\Domain\Shared\Support\BlindIndex;
 
 /**
- * @extends Builder<Process>
+ * @extends BaseQueryBuilder<Process>
  */
-class ProcessQueryBuilder extends Builder
+class ProcessQueryBuilder extends BaseQueryBuilder
 {
     /**
      * Filter processes by process number.
@@ -417,25 +419,29 @@ class ProcessQueryBuilder extends Builder
 
     /**
      * Apply other-subjects filter (subjects that are neither plaintiff nor defendant).
-     * Name match: every search word must appear (order-independent).
-     * Identification match: full term.
+     * Matches encrypted subject names through HMAC-SHA256 word token blind indexes or exact identification hash.
      */
     private function applyOtherSubjectsFilter(?string $term): void
     {
-        $tokens = $this->searchTokens($term);
-        if ($tokens === [] || $term === null) {
+        if ($term === null || trim($term) === '') {
             return;
         }
 
         $trimmed = trim($term);
+        $tokenHashes = BlindIndex::searchTokens($trimmed);
+        $identificationHash = BlindIndex::document($trimmed);
 
-        $this->whereHas('subjects', function (\Illuminate\Contracts\Database\Query\Builder $query) use ($tokens, $trimmed): void {
+        $this->whereHas('subjects', function (\Illuminate\Contracts\Database\Query\Builder $query) use ($tokenHashes, $identificationHash): void {
             $query->whereRaw("UPPER(subject_type) NOT LIKE '%DEMANDANTE%'")
                 ->whereRaw("UPPER(subject_type) NOT LIKE '%DEMANDADO%'")
-                ->where(function (\Illuminate\Contracts\Database\Query\Builder $subQuery) use ($tokens, $trimmed): void {
-                    $subQuery->where(function (\Illuminate\Contracts\Database\Query\Builder $nameQuery) use ($tokens): void {
-                        $this->applyTokensToQueryColumn($nameQuery, 'name_or_business_name', $tokens);
-                    })->orWhere('identification', 'LIKE', "%{$trimmed}%");
+                ->where(function (\Illuminate\Contracts\Database\Query\Builder $subQuery) use ($tokenHashes, $identificationHash): void {
+                    if ($tokenHashes !== []) {
+                        $subQuery->where(function (\Illuminate\Contracts\Database\Query\Builder $nameQuery) use ($tokenHashes): void {
+                            $this->applySubjectTokenHashes($nameQuery, $tokenHashes);
+                        })->orWhere('identification_hash', $identificationHash);
+                    } else {
+                        $subQuery->where('identification_hash', $identificationHash);
+                    }
                 });
         });
     }
@@ -457,26 +463,45 @@ class ProcessQueryBuilder extends Builder
 
     /**
      * Filter by process subject name/identification.
-     * Name match: every search word must appear (e.g. "Stefany Cadavid" matches "Stefany Cuatin Cadavid").
-     * Identification match: full term (useful for document numbers).
+     * Matches encrypted subject names through HMAC-SHA256 word token blind indexes or exact identification hash.
      */
     private function applySubjectNameFilter(string $subjectType, ?string $term): void
     {
-        $tokens = $this->searchTokens($term);
-        if ($tokens === [] || $term === null) {
+        if ($term === null || trim($term) === '') {
             return;
         }
 
         $trimmed = trim($term);
+        $tokenHashes = BlindIndex::searchTokens($trimmed);
+        $identificationHash = BlindIndex::document($trimmed);
 
-        $this->whereHas('subjects', function (\Illuminate\Contracts\Database\Query\Builder $query) use ($subjectType, $tokens, $trimmed): void {
+        $this->whereHas('subjects', function (\Illuminate\Contracts\Database\Query\Builder $query) use ($subjectType, $tokenHashes, $identificationHash): void {
             $query->where('subject_type', $subjectType)
-                ->where(function (\Illuminate\Contracts\Database\Query\Builder $subQuery) use ($tokens, $trimmed): void {
-                    $subQuery->where(function (\Illuminate\Contracts\Database\Query\Builder $nameQuery) use ($tokens): void {
-                        $this->applyTokensToQueryColumn($nameQuery, 'name_or_business_name', $tokens);
-                    })->orWhere('identification', 'LIKE', "%{$trimmed}%");
+                ->where(function (\Illuminate\Contracts\Database\Query\Builder $subQuery) use ($tokenHashes, $identificationHash): void {
+                    if ($tokenHashes !== []) {
+                        $subQuery->where(function (\Illuminate\Contracts\Database\Query\Builder $nameQuery) use ($tokenHashes): void {
+                            $this->applySubjectTokenHashes($nameQuery, $tokenHashes);
+                        })->orWhere('identification_hash', $identificationHash);
+                    } else {
+                        $subQuery->where('identification_hash', $identificationHash);
+                    }
                 });
         });
+    }
+
+    /**
+     * @param  list<string>  $tokenHashes
+     */
+    private function applySubjectTokenHashes(\Illuminate\Contracts\Database\Query\Builder $query, array $tokenHashes): void
+    {
+        foreach ($tokenHashes as $tokenHash) {
+            $query->whereExists(function (\Illuminate\Database\Query\Builder $existsQuery) use ($tokenHash): void {
+                $existsQuery->select(DB::raw(1))
+                    ->from('process_subject_search_tokens')
+                    ->whereColumn('process_subject_search_tokens.process_subject_id', 'process_subjects.id')
+                    ->where('process_subject_search_tokens.token_hash', $tokenHash);
+            });
+        }
     }
 
     /**

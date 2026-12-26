@@ -267,4 +267,31 @@ return [
         // Older rows without a batch are aborted requests and must not keep the header on "preparando…".
         'started_without_batch_seconds' => (int) env('JUDICIAL_SYNC_LIVE_STATUS_STARTED_SECONDS', 90),
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Sync Execution Engine Switch (.env): horizon | canary | go
+    |--------------------------------------------------------------------------
+    |
+    | - horizon (default): 100% existing Laravel Horizon Bus::batch flow (untouched).
+    | - canary: deterministically routes `go_canary_percent`% of radicados to Go
+    |           and keeps the remaining radicados on Horizon.
+    | - go: 100% dispatched to the Go Sync Engine via Redis Streams (multi-tenant).
+    |
+    */
+    'engine' => env('JUDICIAL_SYNC_ENGINE', 'horizon'),
+    'go_canary_percent' => (int) env('JUDICIAL_SYNC_GO_CANARY_PERCENT', 10),
+
+    'go_engine' => [
+        'tenant_id' => env('JUDICIAL_SYNC_GO_TENANT_ID', 'notijudicial-core'),
+        'redis_connection' => env('JUDICIAL_SYNC_GO_REDIS_CONNECTION', 'sync_engine'),
+        'requests_stream' => env('JUDICIAL_SYNC_GO_REQUESTS_STREAM', 'notijudicial:sync:requests'),
+        'results_stream_prefix' => env('JUDICIAL_SYNC_GO_RESULTS_STREAM_PREFIX', 'notijudicial:sync:results'),
+        'consumer_group' => env('JUDICIAL_SYNC_GO_CONSUMER_GROUP', 'laravel-results-consumers'),
+        'hmac_secret' => env('JUDICIAL_SYNC_GO_HMAC_SECRET', ''),
+        'monitor_url' => env('JUDICIAL_SYNC_GO_MONITOR_URL', 'http://127.0.0.1:8090'),
+        'monitor_token' => env('JUDICIAL_SYNC_GO_MONITOR_TOKEN', ''),
+        'stream_maxlen' => (int) env('JUDICIAL_SYNC_GO_STREAM_MAXLEN', 100000),
+        'skip_snapshot_cache' => (bool) env('JUDICIAL_SYNC_GO_SKIP_SNAPSHOT_CACHE', false),
+    ],
 ];

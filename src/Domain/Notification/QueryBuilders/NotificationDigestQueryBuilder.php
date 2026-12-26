@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace Src\Domain\Notification\QueryBuilders;
 
-use Illuminate\Database\Eloquent\Builder;
 use Src\Application\AppUser\Notification\Data\NotificationDigestFilterData;
 use Src\Domain\Notification\Models\NotificationDigest;
 use Src\Domain\Process\Models\ProcessAction;
+use Src\Domain\Shared\QueryBuilders\BaseQueryBuilder;
 
 /**
  * @template TModel of NotificationDigest
  *
- * @extends Builder<TModel>
+ * @extends BaseQueryBuilder<TModel>
  */
-class NotificationDigestQueryBuilder extends Builder
+class NotificationDigestQueryBuilder extends BaseQueryBuilder
 {
     /**
      * Filter by organization ID.

@@ -14,6 +14,7 @@ use Src\Domain\AiChat\QueryBuilders\AiChatQueryBuilder;
 use Src\Domain\AppUser\Models\AppUser;
 use Src\Domain\Organization\Models\Organization;
 use Src\Domain\Process\Models\Process;
+use Src\Domain\Shared\Traits\HasBinaryUuid;
 use Src\Domain\Shared\Traits\Uuid;
 
 /**
@@ -35,6 +36,7 @@ use Src\Domain\Shared\Traits\Uuid;
  */
 class AiChat extends Model
 {
+    use HasBinaryUuid;
     use HasFactory;
     use Uuid;
 

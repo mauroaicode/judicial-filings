@@ -17,6 +17,7 @@ use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
 use Src\Domain\Media\Models\Media;
 use Src\Domain\Process\QueryBuilders\ProcessActionQueryBuilder;
+use Src\Domain\Shared\Traits\HasBinaryUuid;
 use Src\Domain\Shared\Traits\Uuid;
 
 /**
@@ -51,6 +52,7 @@ use Src\Domain\Shared\Traits\Uuid;
  */
 class ProcessAction extends Model implements HasMedia
 {
+    use HasBinaryUuid;
     use HasFactory;
     use InteractsWithMedia;
     use Uuid;

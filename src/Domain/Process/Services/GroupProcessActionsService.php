@@ -177,9 +177,13 @@ class GroupProcessActionsService
     {
         $fijacionId = $fijacion['process_action_id'] ?? $fijacion['id'] ?? null;
         $autoId = $auto['process_action_id'] ?? $auto['id'] ?? null;
+        $linkedActionText = $auto['action_text'] ?? $auto['action'] ?? null;
+        $fijacionText = $fijacion['action_text'] ?? $fijacion['action'] ?? null;
 
         $fijacion['is_merged'] = true;
-        $fijacion['linked_action_text'] = $auto['action_text'] ?? $auto['action'] ?? null;
+        $fijacion['linked_action_text'] = $linkedActionText;
+        $fijacion['linked_action_type'] = self::resolveLinkedDecisionType(is_string($linkedActionText) ? $linkedActionText : null);
+        $fijacion['fijacion_type'] = self::resolveFijacionType(is_string($fijacionText) ? $fijacionText : null);
         $fijacion['linked_annotation'] = $auto['annotation'] ?? null;
         $fijacion['notified_action_id'] = $autoId;
         $fijacion['is_alert'] = ($fijacion['is_alert'] ?? false) || ($auto['is_alert'] ?? false);
@@ -265,7 +269,7 @@ class GroupProcessActionsService
                 continue;
             }
 
-            $otherText = strtolower((string) ($data[$j]['action_text'] ?? $data[$j]['action'] ?? ''));
+            $otherText = (string) ($data[$j]['action_text'] ?? $data[$j]['action'] ?? '');
             if (! $this->looksLikeLinkedDecision($otherText)) {
                 continue;
             }
@@ -325,25 +329,140 @@ class GroupProcessActionsService
 
         $fijacion['notified_action_ids'] = $ids;
         $fijacion['notified_action_id'] ??= $autoId;
+
+        $autoText = $auto['action_text'] ?? $auto['action'] ?? null;
+        $fijacionText = $fijacion['action_text'] ?? $fijacion['action'] ?? null;
+        $auto['linked_action_type'] = self::resolveLinkedDecisionType(is_string($autoText) ? $autoText : null);
+        $fijacion['fijacion_type'] = self::resolveFijacionType(is_string($fijacionText) ? $fijacionText : null);
+    }
+
+    /**
+     * Resolve whether a linked decision title is a Sentencia/Fallo or an Auto.
+     *
+     * @return 'sentencia'|'auto'
+     */
+    public static function resolveLinkedDecisionType(?string $actionText): string
+    {
+        if (! is_string($actionText) || trim($actionText) === '') {
+            return 'auto';
+        }
+
+        $normalized = mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $actionText)), 'UTF-8');
+
+        // Un auto que menciona "sentencia" (ej. "Auto concede apelación sentencia") sigue siendo Auto.
+        if (preg_match('/^(?:[-•]\s*)?auto\b/u', $normalized) === 1) {
+            return 'auto';
+        }
+
+        if (str_contains($normalized, 'sentencia') || preg_match('/\bfallo\b/u', $normalized) === 1) {
+            return 'sentencia';
+        }
+
+        return 'auto';
+    }
+
+    /**
+     * Resolve whether a fijación notifies via Edicto, Estado or another notification channel.
+     *
+     * @return 'edicto'|'estado'|'notificacion'
+     */
+    public static function resolveFijacionType(?string $actionText): string
+    {
+        if (! is_string($actionText) || trim($actionText) === '') {
+            return 'notificacion';
+        }
+
+        $normalized = mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $actionText)), 'UTF-8');
+
+        if (str_contains($normalized, 'edicto')) {
+            return 'edicto';
+        }
+
+        if (str_contains($normalized, 'estado') || str_contains($normalized, 'fijacion en lista') || str_contains($normalized, 'fijación en lista')) {
+            return 'estado';
+        }
+
+        return 'notificacion';
     }
 
     private function isHighPriorityFijacion(array $action): bool
     {
-        $text = strtolower($action['action_text'] ?? $action['action'] ?? '');
+        if (! $this->isFijacion($action)) {
+            return false;
+        }
 
-        return str_contains($text, 'estado') || str_contains($text, 'fijacion') || str_contains($text, 'fijación');
+        $text = $this->normalizeText((string) ($action['action_text'] ?? $action['action'] ?? ''));
+
+        return str_contains($text, 'estado')
+            || str_contains($text, 'edicto')
+            || str_contains($text, 'fijacion en lista')
+            || str_contains($text, 'fijación en lista');
     }
 
     private function isFijacion(array $action): bool
     {
-        $text = strtolower($action['action_text'] ?? $action['action'] ?? '');
+        $text = $this->normalizeText((string) ($action['action_text'] ?? $action['action'] ?? ''));
+        if ($text === '') {
+            return false;
+        }
 
-        return str_contains($text, 'fijacion') ||
-               str_contains($text, 'fijación') ||
-               str_contains($text, 'notificacion') ||
-               str_contains($text, 'notificación') ||
-               str_contains($text, 'publicacion estado') ||
-               str_contains($text, 'publicación estado');
+        // Un auto, sentencia, fallo o trámite administrativo nunca es una fijación/notificación de estado.
+        if (preg_match('/^(?:[-•]\s*)?(auto\b|sentencia\b|fallo\b|a\s+notificaciones\b|a\s+citador\b|informe\s+de\b|recepci[oó]n\b|entrega\s+|oficio\b|env[ií]o\s+oficio\b|cambio\s+para\b)/u', $text) === 1) {
+            return false;
+        }
+
+        // Desfijaciones puras o fijaciones de fecha/litigio/audiencia no son fijaciones de estado.
+        if (
+            (str_contains($text, 'desfijaci') && ! str_contains($text, 'fijación y desfijación de estado') && ! str_contains($text, 'fijacion y desfijacion de estado'))
+            || str_contains($text, 'fijacion de fecha')
+            || str_contains($text, 'fijación de fecha')
+            || str_contains($text, 'fijacion de litigio')
+            || str_contains($text, 'fijación de litigio')
+            || str_contains($text, 'fijacion audiencia')
+            || str_contains($text, 'fijación audiencia')
+        ) {
+            return false;
+        }
+
+        foreach ([
+            'fijacion estado',
+            'fijación estado',
+            'fijacion estados',
+            'fijación estados',
+            'fijacion de estado',
+            'fijación de estado',
+            'fijacion y desfijacion de estado',
+            'fijación y desfijación de estado',
+            'notificacion por estado',
+            'notificación por estado',
+            'notificacion estado',
+            'notificación estado',
+            'publicacion estado',
+            'publicación estado',
+            'publicacion de estado',
+            'publicación de estado',
+            'fijacion en lista',
+            'fijación en lista',
+            'notificacion por edicto',
+            'notificación por edicto',
+            'notificacio por edicto',
+            'fijacion edicto',
+            'fijación edicto',
+            'fijacion de edicto',
+            'fijación de edicto',
+            'fijacio de edicto',
+            'se fija edicto',
+            'por edicto',
+            'notificacion',
+            'notificación',
+            'notificacio personal',
+        ] as $needle) {
+            if (str_contains($text, $needle)) {
+                return true;
+            }
+        }
+
+        return $text === 'edicto';
     }
 
     private function isEligiblePair(array $action1, array $action2): bool
@@ -362,7 +481,7 @@ class GroupProcessActionsService
         }
 
         $other = $isFij1 ? $action2 : $action1;
-        $otherText = strtolower($other['action_text'] ?? $other['action'] ?? '');
+        $otherText = (string) ($other['action_text'] ?? $other['action'] ?? '');
 
         if (! $this->looksLikeLinkedDecision($otherText)) {
             return false;
@@ -388,8 +507,8 @@ class GroupProcessActionsService
     {
         $score = 0;
 
-        $autoText = strtolower(trim((string) ($auto['action_text'] ?? $auto['action'] ?? '')));
-        $fijAnnotation = strtolower(trim((string) ($fijacion['annotation'] ?? '')));
+        $autoText = $this->normalizeText((string) ($auto['action_text'] ?? $auto['action'] ?? ''));
+        $fijAnnotation = $this->normalizeText((string) ($fijacion['annotation'] ?? ''));
 
         if ($autoText !== '' && $fijAnnotation !== '' && str_contains($fijAnnotation, $autoText)) {
             $score += 1000;
@@ -407,12 +526,16 @@ class GroupProcessActionsService
 
     private function looksLikeLinkedDecision(string $text): bool
     {
+        $normalized = $this->normalizeText($text);
+
         foreach ([
             'auto',
             'sentencia',
+            'fallo',
             'edicto',
             'traslado',
             'decide',
+            'resuelve',
             'requiere',
             'reconoce',
             'admite',
@@ -424,13 +547,45 @@ class GroupProcessActionsService
             'decreta',
             'inadmite',
             'condena',
+            'tener por',
+            'obedezcase',
+            'obedézcase',
+            'estese',
+            'estése',
+            'abstiene',
+            'acepta',
+            'terminacion',
+            'terminación',
+            'termina',
+            'concede',
+            'aprueba',
+            'libra',
+            'declara',
+            'suspende',
+            'avoca',
+            'fija fecha',
+            'corrige',
+            'aclara',
+            'modifica',
+            'revoca',
+            'confirma',
+            'repone',
+            'pone en conocimiento',
+            'corre traslado',
         ] as $needle) {
-            if (str_contains($text, $needle)) {
+            if (str_contains($normalized, $needle)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private function normalizeText(string $text): string
+    {
+        $collapsed = (string) preg_replace('/\s+/u', ' ', trim($text));
+
+        return mb_strtolower($collapsed, 'UTF-8');
     }
 
     /**

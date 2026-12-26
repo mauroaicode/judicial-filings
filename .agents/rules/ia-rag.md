@@ -24,3 +24,10 @@ Diseña la arquitectura del flujo de datos (Paso a paso lógico del Job de Larav
 Explícame cómo deberíamos estructurar el envío de la metadata a la base de datos vectorial de rag-api (ej. enviar el radicado de 23 dígitos, fecha, etc., como etiquetas).
 Dame un seudocódigo o esqueleto de cómo se vería la clase del Job en Laravel manejando la descarga temporal con proxies, el envío HTTP al endpoint de rag-api, la eliminación del archivo y el registro de la URL en la base de datos.
 Indícame qué precauciones tomar con los Timeouts o límites de cuota (Rate Limits) al hacer este proceso de forma masiva.
+
+---
+
+## Regla Obligatoria de Tono y Voz (Lexa IA / Respuestas al Abogado)
+
+- Toda respuesta, resumen jurídico, sugerencia, borrador o mensaje interactivo generado por **Lexa IA** (chat y voz en vivo) está dirigido a **profesionales del derecho** y debe emplear estrictamente **trato formal de "usted"** (*su / sus / le recomiendo / revise / confirme / ¿desea que prepare...?*).
+- **PROHIBIDO tutear** (`tú`, `tu`, `tus`, `te`, `tienes`, `quieres`, `revisa`, `ingresa`, etc.) en prompts del sistema, respuestas de IA, textos de interfaz o sellos de privacidad (*"Ley 1581 · Sus expedientes nunca entrenan modelos externos"*).

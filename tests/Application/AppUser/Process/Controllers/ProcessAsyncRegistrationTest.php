@@ -88,7 +88,9 @@ it('dispatches the process registration flow asynchronously without placeholders
     });
 
     // Verify Log was created
-    $log = ProcessRegistrationLog::where('process_number', $processNumber)->first();
+    $log = ProcessRegistrationLog::where('process_number', $processNumber)
+        ->where('organization_id', $this->organization->id)
+        ->first();
     expect($log)->not->toBeNull()
         ->and($log->status)->toBe('pending');
 });
@@ -146,7 +148,9 @@ it('successfully runs SyncJudicialBranchJob, creates process and dispatches AI j
         ->and($process->status)->toBe('activo');
 
     // Verify Log updated
-    $log = ProcessRegistrationLog::where('process_number', $processNumber)->first();
+    $log = ProcessRegistrationLog::where('process_number', $processNumber)
+        ->where('organization_id', $this->organization->id)
+        ->first();
     expect($log->status)->toBe('success');
 
     // Verify Notification sent
@@ -195,7 +199,9 @@ it('notifies failure when SyncJudicialBranchJob fails', function (): void {
 
     expect($caught)->not->toBeNull();
 
-    $log = ProcessRegistrationLog::where('process_number', $processNumber)->first();
+    $log = ProcessRegistrationLog::where('process_number', $processNumber)
+        ->where('organization_id', $this->organization->id)
+        ->first();
     expect($log->status)->toBe('failed');
 
     $this->assertDatabaseMissing('manual_registration_requests', [
@@ -214,7 +220,7 @@ it('asks the lawyer for details instead of creating an empty manual request when
     Notification::fake();
     Http::fake();
 
-    $processNumber = '05001310300520260057300';
+    $processNumber = '99999310300520990057300';
     Process::factory()->private()->create([
         'process_number' => $processNumber,
         'is_manual_sync' => true,
@@ -241,7 +247,9 @@ it('asks the lawyer for details instead of creating an empty manual request when
         'organization_id' => $this->organization->id,
     ]);
 
-    $log = ProcessRegistrationLog::where('process_number', $processNumber)->first();
+    $log = ProcessRegistrationLog::where('process_number', $processNumber)
+        ->where('organization_id', $this->organization->id)
+        ->first();
     expect($log->status)->toBe('failed')
         ->and($log->error)->toBe(__('process.manual_registration_details_required'));
 

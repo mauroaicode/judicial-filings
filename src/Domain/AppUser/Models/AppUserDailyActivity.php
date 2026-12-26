@@ -56,6 +56,7 @@ class AppUserDailyActivity extends Model
     protected function casts(): array
     {
         return [
+            'ip_address' => 'encrypted',
             'activity_date' => 'date',
             'first_seen_at' => 'datetime',
             'last_seen_at' => 'datetime',

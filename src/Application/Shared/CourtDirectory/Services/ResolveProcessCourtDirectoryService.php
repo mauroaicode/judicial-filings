@@ -48,7 +48,7 @@ readonly class ResolveProcessCourtDirectoryService
         ];
     }
 
-    public function resolveDeskCode(Process $process): ?string
+    private function resolveDeskCode(Process $process): ?string
     {
         $overrideCode = $this->resolveOverrideDeskCode($process->court);
         if ($overrideCode !== null) {
@@ -91,8 +91,7 @@ readonly class ResolveProcessCourtDirectoryService
         $withoutParen = preg_replace('/\s*\([^)]*\)\s*$/u', '', $court) ?? $court;
         $ascii = Str::ascii($withoutParen);
         $upper = mb_strtoupper($ascii);
-        $collapsed = preg_replace('/\s+/', ' ', trim($upper)) ?? '';
 
-        return $collapsed;
+        return preg_replace('/\s+/', ' ', trim($upper)) ?? '';
     }
 }
